@@ -11,7 +11,7 @@ compiled.filename = filename;
 compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }, fileName: filename,
 }).outputText, filename);
-const { readableDate } = compiled.exports;
+const { readableDate, readableDay } = compiled.exports;
 const expected = (value) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 test('ISO instants from the profile API become a readable short date', () => {
@@ -31,4 +31,11 @@ test('year: false gives the compact month and day form and still rejects raw tex
   assert.equal(readableDate(value, { year: false }), new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
   assert.doesNotMatch(readableDate(value, { year: false }), /2026/);
   assert.equal(readableDate('2026-12-19 07:59:59.9999+00', { year: false }), null);
+});
+
+test('Daily calendar dates keep their Pacific day and reject anything else', () => {
+  const day = (value, year) => new Date(`${value}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+  assert.equal(readableDay('2026-09-14'), day('2026-09-14', true));
+  assert.equal(readableDay('2026-09-14', { year: false }), day('2026-09-14', false));
+  for (const value of [null, undefined, '', '2026-02-30', '2026-09-14T00:00:00Z', 'not a date']) assert.equal(readableDay(value), '', String(value));
 });

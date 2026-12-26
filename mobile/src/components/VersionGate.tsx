@@ -73,7 +73,7 @@ function UpdateRequiredScreen({
         <Text style={styles.kicker}>UPDATE REQUIRED</Text>
         <Text style={styles.title}>A newer Pack One build is required.</Text>
         <Text style={styles.body}>
-          This installed version is no longer supported for Pack One&apos;s current game and account services.
+          This installed version is no longer supported for Pack One’s current game and account services.
           Update the app to continue.
         </Text>
         <Text style={styles.minimum}>

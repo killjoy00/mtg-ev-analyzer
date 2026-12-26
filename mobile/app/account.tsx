@@ -617,7 +617,7 @@ function AccountScreen() {
             <Text style={styles.title}>{mode === 'signup' ? 'Create your Pack One account.' : 'Sign in to Pack One.'}</Text>
             <Text style={styles.body}>
               {validateDailyRunId
-                ? 'Sign in to save this Daily score to your Pack One career and add it to the leaderboard when eligible.'
+                ? 'Sign in or make a free account to add this score to today’s leaderboard.'
                 : 'Use the same Pack One account on the website and in the mobile apps.'}
             </Text>
             <View style={styles.panel}>

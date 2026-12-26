@@ -16,7 +16,7 @@ function NotFoundScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.page}>
         <Text style={styles.eyebrow}>PACK ONE</Text>
-        <Text style={styles.title}>That link doesn&apos;t match a Pack One screen.</Text>
+        <Text style={styles.title}>That link doesn’t match a Pack One screen.</Text>
         <Text style={styles.body}>
           It may be an old or incomplete link. Return home to choose a Daily, practice run, leaderboard, or guide.
         </Text>

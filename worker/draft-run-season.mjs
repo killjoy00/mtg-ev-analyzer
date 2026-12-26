@@ -66,6 +66,7 @@ const ratingSql=(baseline,prior,penalty)=>`greatest(0,least(avg(score)::float8,
             (sum(score)::float8+${prior}*${baseline})/(count(*)+${prior}))
             -${penalty}/sqrt(count(*)+${prior}))`;
 
+// Blocking a player hides their row after ranking. It never moves anyone up.
 export async function draftRunLeaderboardRows(query,{start,end,environment,playerId=null,blockedByPlayerId=null,limit=100,corpusVersion=DRAFT_RUN_CORPUS_VERSION,bestOf=null,ratingPolicy=null}={}) {
   if(bestOf!==null&&ratingPolicy)throw new Error('Choose weekly or season scoring.');
   const result=await query(`WITH day_scores AS (
@@ -74,9 +75,6 @@ export async function draftRunLeaderboardRows(query,{start,end,environment,playe
       WHERE mode='draft_run' AND set_id=$3
         AND ($7::text[] IS NULL OR details_json->>'corpus_version'=ANY($7::text[]))
         AND ${eligiblePlayer}
-        AND ($6::uuid IS NULL OR NOT EXISTS (
-          SELECT 1 FROM public_identity_blocks b WHERE b.blocker_player_id=$6::uuid AND b.target_player_id=scores.player_id
-        ))
         AND challenge_date BETWEEN $1::date AND $2::date
     ), results AS (
       SELECT player_id,
@@ -105,6 +103,9 @@ export async function draftRunLeaderboardRows(query,{start,end,environment,playe
     SELECT rank,player_id::text,score,average_score,days,display_name,showcase_achievement,profile_key
     FROM ranked
     WHERE ($4::uuid IS NULL OR player_id=$4::uuid)
+      AND ($6::uuid IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public_identity_blocks b WHERE b.blocker_player_id=$6::uuid AND b.target_player_id=ranked.player_id
+      ))
     ORDER BY score DESC,days DESC,display_name
     LIMIT $5::int`,[start,end,environment,playerId,limit,blockedByPlayerId,lineageParameter(corpusVersion),bestOf,
       ratingPolicy?.baseline??null,ratingPolicy?.prior_days??null,

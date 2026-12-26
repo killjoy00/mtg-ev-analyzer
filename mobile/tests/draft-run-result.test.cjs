@@ -39,8 +39,8 @@ function run(environment, { complete = false, day = TODAY, setId = 'msh' } = {})
 const status = (environments) => ({ day: TODAY, capabilities: [], player: { claimed: false }, daily_streak: 3,
   daily_history: environments.map((environment) => ({ date: TODAY, set_id: environment, mode: 'draft_run', score: 70, run_id: IDS[environment] })) });
 
-async function fixture({ practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70, width = 390, setId = 'msh' } = {}) {
-  const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], starts: [], practiceStarts: [], picks: 0, ranks: [] };
+async function fixture({ career = null, standing = null, rankingIdentity = null, practice = null, environment = 'mixed', guest = false, dailyStatus = status(['mixed']), day = TODAY, simulateRollover = false, stopBeforeConfirm = false, offlineRollover = false, rejectRanking = false, platform = 'android', fontScale = 1, finalScore = 70, width = 390, setId = 'msh' } = {}) {
+  const calls = { share: [], copy: [], replace: [], push: [], dismiss: [], runs: [], careers: 0, starts: [], practiceStarts: [], picks: 0, ranks: [] };
   let ranked = false;
   const practiceRun = (complete) => ({ ...run('mixed', { complete, day: null, setId }), ...practice?.run });
   let clockDay = day;
@@ -69,6 +69,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       StyleSheet: { create: (value) => value, absoluteFill: {} }, Text: host('Text'), TextInput: host('TextInput'), View: host('View') },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
     '@/src/api/guest': { ensureGuestSession: async () => session },
+    '@/src/api/career': { loadMobileCareer: async () => { if (!career) throw Error('offline'); return { achievements: career[Math.min(calls.careers++, career.length - 1)] }; } },
     '@/src/api/account': { linkMobileAccount: async (_session, id) => {
       calls.ranks.push(id);
       ranked = !rejectRanking;
@@ -80,9 +81,9 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       recordDailyShareAction: async (_session,...args) => {calls.shareEvents.push(args);throw Error('offline');},
       createDraftRunShare: async () => ({ id: 'a'.repeat(24) }),
       loadDailyPeerStats: async () => ({ available: false }),
-      DAILY_ENVIRONMENT_META: { mixed: { eyebrow: 'DAILY DRAFT RUN', resultTitle: 'Your Draft Run.' },
-        latest: { eyebrow: 'LATEST SET DAILY', resultTitle: 'Your Latest Set Run.' }, 'powered-cube': { eyebrow: 'POWERED CUBE DAILY', resultTitle: 'Your Cube Run.' } },
-      FLASHBACK_META: { title: 'Flashback Draft', eyebrow: 'FLASHBACK DRAFT', description: '', resultTitle: 'How you did' },
+      DAILY_ENVIRONMENT_META: { mixed: { eyebrow: 'DAILY DRAFT RUN' },
+        latest: { eyebrow: 'LATEST SET DAILY' }, 'powered-cube': { eyebrow: 'POWERED CUBE DAILY' } },
+      FLASHBACK_META: { title: 'Flashback Draft', eyebrow: 'FLASHBACK DRAFT' },
       isDailyEnvironment: (value) => Object.hasOwn(IDS, value),
       startDailyDraftRun: async (_session, env) => {
         calls.starts.push(env);
@@ -93,7 +94,7 @@ async function fixture({ practice = null, environment = 'mixed', guest = false, 
       },
       startPracticeDraftRun: async (_session, options) => { if (!practice) throw new Error('not used'); calls.practiceStarts.push(options); return practiceRun(false); },
       loadDraftRun: async (id) => { calls.runs.push(id); return { ...run(Object.keys(IDS).find((key) => IDS[key] === id), { complete: true }), leaderboard_eligible: ranked && id === IDS[environment] }; },
-      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : { ...run(environment, { complete: true, day, setId }), score: finalScore }; },
+      submitDraftRunPick: async () => { calls.picks++; return practice ? practiceRun(true) : { ...run(environment, { complete: true, day, setId }), score: finalScore, ...(standing ? { standing } : {}), ...(rankingIdentity ? { ranking_identity: rankingIdentity } : {}) }; },
       submitDraftRunDecisionReport: async () => ({ ok: true }),
       rerollDraftRun: async () => { throw new Error('not used'); },
       loadDailyStatus: async () => dailyStatus,
@@ -282,7 +283,7 @@ test('the primary action offers the next unfinished Daily only from today’s au
   } finally { await second.close(); }
   const stale = await fixture({ day: '2000-01-01', dailyStatus: status(['mixed']) });
   try {
-    assert.ok(stale.find('Back to Dailies'), 'a previous day keeps the safe fallback');
+    assert.ok(stale.find('Play today’s Daily'), 'a closed Daily offers today’s, as on the web');
     assert.equal(stale.find('Play Daily Latest Set'), undefined);
     assert.equal(stale.find('Play Daily Powered Cube'), undefined);
   } finally { await stale.close(); }
@@ -314,11 +315,10 @@ test('midnight preserves a completed Daily result until the player explicitly st
     await screen.advanceDay(3); // same behavior after several missed days
     assert.equal(screen.calls.starts.length,1,'midnight must not create a Daily session or funnel start');
     assert.match(screen.text(),/Your\s+8\s+picks/,'yesterday’s completed analysis remains visible');
-    assert.match(screen.text(),/Today’s Daily is ready/);
-    assert.doesNotMatch(screen.text(),/Yesterday’s Daily closed/);
+    assert.match(screen.text(),/This Daily has closed\. Your result is still here to review\./);
     await screen.resume();
     assert.equal(screen.calls.starts.length,1,'resuming days later must not start an unrequested Daily');
-    await screen.press("Play today's Daily");
+    await screen.press('Play today’s Daily');
     assert.equal(screen.calls.starts.length,2,'only the explicit tap starts the new Daily');
     assert.ok(screen.find('Pick Card A'),'the new Daily becomes playable');
     assert.doesNotMatch(screen.text(),/Your\s+8\s+picks/);
@@ -392,8 +392,89 @@ test('a Flashback result opens the event board and offers guest validation witho
   } finally { await member.close(); }
   const guest = await fixture({ guest: true, environment: 'flashback', dailyStatus: { ...status(['mixed', 'latest', 'powered-cube']), flashback } });
   try {
-    assert.match(guest.text(), /Sign in to add this score to the Flashback leaderboard/);
+    assert.match(guest.text(), /DAILY FLASHBACK DRAFT COMPLETE/);
+    assert.match(guest.text(), /Playing as guest\. Sign in to add this score to the leaderboard\./);
+    assert.ok(guest.find('Sign in to add score'));
     assert.doesNotMatch(guest.text(), /Share|FINISHED ALL 3 FREE DAILIES/i);
     assert.ok(guest.find('Back to Dailies'), 'with every Daily done the result returns to the Dailies');
   } finally { await guest.close(); }
+});
+
+const order = (text, labels) => labels.map((label) => {
+  const index = text.search(label);
+  assert.notEqual(index, -1, `missing ${label}`);
+  return index;
+}).every((index, position, all) => position === 0 || index > all[position - 1]);
+
+test('a Daily result reads in the same order as the web', async () => {
+  const guest = await fixture({ guest: true, dailyStatus: status(['mixed']) });
+  try {
+    assert.ok(order(guest.text(), [/DAILY DRAFT RUN COMPLETE/, /How you did/, /70\s+\/100/, /You matched 2 of 8 trophy picks/, /New Dailies in/,
+      /Share your result/, /Playing as guest\. Sign in to add this score/, /Play Daily Latest Set/, /Leaderboard/, /Sign in to add score/, /All Dailies/,
+      /Your\s+8\s+picks/, /Your final score is the average/]), guest.text());
+    assert.doesNotMatch(guest.text(), /Guest result|Saved to your|Practice complete/);
+  } finally { await guest.close(); }
+  const member = await fixture();
+  try {
+    assert.ok(order(member.text(), [/Share your result/, /Signed in\./, /Add score to leaderboard/, /Play Daily Latest Set/]), member.text());
+    assert.doesNotMatch(member.text(), /View your stats|Guest result|Saved to your/);
+    await member.press('Add score to leaderboard');
+    assert.match(member.text(), /Ranked as/);
+    await member.press('View your stats');
+    assert.equal(member.calls.push.at(-1), '/career');
+  } finally { await member.close(); }
+});
+
+test('each blocked-name reason explains how to add the score, as on the web', async () => {
+  for (const [reason, copy] of [
+    ['name_not_allowed', /That display name is not allowed\. Choose another to join Daily leaderboards\./],
+    ['username_taken', /Choose a different display name\. That one is already taken\./],
+    ['username_required', /Choose a display name to join Daily leaderboards\./],
+  ]) {
+    const screen = await fixture({ rankingIdentity: { eligible: false, reason } });
+    try {
+      assert.match(screen.text(), /You’re not on the leaderboard yet\./);
+      assert.match(screen.text(), copy);
+      assert.match(screen.text(), /You can add this score afterward\./);
+      await screen.press('Choose display name to add score');
+      assert.deepEqual(screen.calls.ranks, []);
+    } finally { await screen.close(); }
+  }
+});
+
+test('a final standing names its date and stays on a closed result; a provisional one does not', async () => {
+  const final = await fixture({ day: '2026-10-01', standing: { rank: 3, total: 40, percentile: 8, final: true } });
+  try {
+    assert.match(final.text(), /#\s*3\s+of\s+40\s+Oct 1\s+· Top 8%\s*\. Final result\./);
+    assert.doesNotMatch(final.text(), /today\s+· Top/);
+  } finally { await final.close(); }
+  const open = await fixture({ day: '2026-10-01', standing: { rank: 3, total: 40, percentile: 8, final: false } });
+  try { assert.doesNotMatch(open.text(), /closes at midnight/); } finally { await open.close(); }
+});
+
+test('regular practice says how you did and starts another run in place', async () => {
+  const screen = await fixture({ practice: { params: { mode: 'practice', environment: 'mixed' } } });
+  try {
+    assert.match(screen.text(), /DRAFT RUN COMPLETE\s+How you did/);
+    assert.ok(order(screen.text(), [/Start Another Draft Run/, /Challenge a friend/, /Copy result/, /Leaderboard/, /View your stats/]), screen.text());
+    assert.doesNotMatch(screen.text(), /DAILY|Practice builds your career|New Dailies/);
+    await screen.press('Start Another Draft Run');
+    assert.equal(screen.calls.practiceStarts.length, 2);
+    assert.ok(screen.find('Pick Card A'), 'the next run is playable without leaving the screen');
+    assert.doesNotMatch(screen.text(), /How you did/);
+  } finally { await screen.close(); }
+});
+
+test('the result names a new achievement and the closest one, and stays quiet when offline', async () => {
+  const rows = (unlocked) => [
+    { id: 'first', label: 'First run', unlocked, current: 1, target: 1 },
+    { id: 'far', label: 'Far away', unlocked: false, current: 1, target: 50, progress_text: '1 / 50' },
+    { id: 'near', label: 'Ten runs', unlocked: false, current: 8, target: 10, progress_text: '8 / 10', description: 'Finish ten runs.' },
+  ];
+  const screen = await fixture({ career: [rows(false), rows(true)] });
+  try {
+    assert.match(screen.text(), /Achievements\s+First run\s+unlocked\.\s+Up next:\s+Ten runs\s+8 \/ 10 · Finish ten runs\./);
+  } finally { await screen.close(); }
+  const offline = await fixture();
+  try { assert.doesNotMatch(offline.text(), /Achievements/); } finally { await offline.close(); }
 });

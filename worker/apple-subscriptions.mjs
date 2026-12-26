@@ -339,7 +339,7 @@ export async function handleAppleSubscriptions(request,{
     configured:true,
     product_id:APPLE_ELITE_PRODUCT_ID,
     subscription:await appleSubscriptionAccountState(query,auth.user_id),
-    account_capabilities:await accountCapabilities(auth,query),
+    account_capabilities:await accountCapabilities({auth_user_id:auth.user_id},query),
     checked_at:new Date().toISOString(),
   });
 
@@ -354,7 +354,7 @@ export async function handleAppleSubscriptions(request,{
     configured:true,
     product_id:APPLE_ELITE_PRODUCT_ID,
     subscription:result.subscription,
-    account_capabilities:await accountCapabilities(auth,query),
+    account_capabilities:await accountCapabilities({auth_user_id:auth.user_id},query),
     checked_at:new Date().toISOString(),
   });
 }

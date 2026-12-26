@@ -68,7 +68,7 @@ export async function verifyNativeAppleSubscription(
   const identity = nativeIdentity(session);
   const signed = String(signedTransaction || '');
   if (signed.length < 64 || signed.length > 50_000 || signed.split('.').length !== 3) {
-    throw new Error('StoreKit did not return a verifiable transaction.');
+    throw new Error('Couldn’t confirm this purchase with Apple. Try again.');
   }
   return checkedStatus(await requestJson<NativeAppleSubscriptionStatus & { verified: true }>(
     '/growth/v1/apple-subscriptions/mobile/verify',

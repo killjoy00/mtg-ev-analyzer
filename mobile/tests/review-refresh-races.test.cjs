@@ -733,8 +733,11 @@ test('published set archive preserves evidence with no card commerce', async () 
   let root;
   await act(async () => { root = TestRenderer.create(React.createElement(Screen)); await Promise.resolve(); });
   const text = renderedText(root.toJSON());
-  assert.match(text, /300\s+historical replay seats/);
-  assert.match(text, /209,999\s+picks/);
+  // Same sentences as sets/msh/index.html.
+  assert.match(text, /This page covers\s+300\s+drafts\./);
+  assert.match(text, /learned from\s+209,999\s+picks across\s+5,000\s+drafts, taken from a pool of\s+40,480\s+drafts by players with at least a\s+60%\s+win rate/);
+  assert.match(text, /had\s+27\.9\s+points more support than its second choice/);
+  assert.doesNotMatch(text, /replay seats|consensus|cohort|calibrate/);
   assert.match(text, /48.8%/);
   assert.match(text, /Cosmic Cube/);
   assert.match(text, /37\.7%\s+support/);
@@ -770,7 +773,7 @@ test('published set archive does not attempt any card link or browser handoff', 
   await act(async () => { root = TestRenderer.create(React.createElement(Screen)); await Promise.resolve(); });
   assert.equal(root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'link').length, 0);
   assert.doesNotMatch(renderedText(root.toJSON()), /TCGplayer|affiliate/i);
-  assert.match(renderedText(root.toJSON()), /MSH\s+Pack One archive/);
+  assert.match(renderedText(root.toJSON()), /Marvel Super Heroes\s+first picks/);
   await act(async () => root.unmount());
 });
 

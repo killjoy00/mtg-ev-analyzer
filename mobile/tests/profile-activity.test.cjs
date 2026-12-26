@@ -86,17 +86,18 @@ test('invalid and duplicate catalog identifiers fail closed', () => {
   for (const sets of [[{ set_id: '../secret' }], [{ set_id: 'msh' }, { set_id: 'msh' }], [{ set_id: 'msh', set_name: {} }], [{ id: 'vow', name: 'Crimson Vow' }]]) assert.throws(() => model.checkedArchive({ sets }));
   assert.throws(() => model.checkedArchive({}));
 });
-test('daily copy preserves zero, date, Live versus Final, mode, and privacy', () => {
+test('daily copy preserves zero, a readable date, open versus final, mode, and privacy', () => {
   const record = profile();
   const text = model.activityShareMessage(record, target);
   assert.match(text, /0\/100/);
-  assert.match(text, /Daily 2026-09-25/);
-  assert.match(text, /Final/);
+  assert.match(text, /Daily Sep 25, 2026\n/);
+  assert.doesNotMatch(text, /Still open|so far|2026-09/);
   assert.doesNotMatch(text, /profile=|today|shared=|challenge=|daily=1/);
   record.daily_history[0].final = false;
-  assert.match(model.activityShareMessage(record, target), /Live, so far/);
+  assert.match(model.activityShareMessage(record, target), /so far .*Still open/);
   delete record.daily_history[0].final;
-  assert.match(model.activityShareMessage(record, target), /not marked final/);
+  assert.doesNotMatch(model.activityShareMessage(record, target), /Still open|so far/, 'as on the web, only a known-open board is labelled');
+  assert.equal(model.environmentName('flashback'), 'Flashback Draft');
 });
 test('achievement sharing requires a unique currently-unlocked server record', () => {
   assert.throws(() => model.activityShareMessage(profile(), { kind: 'achievement', id: 'locked' }));
@@ -133,7 +134,7 @@ test('private sharing re-reads current facts instead of exporting the mounted sn
   h.setProfile(profile('Updated name', { daily_history: [daily({ score: 88, final: false })] }));
   await h.controller.share(target);
   const text = h.calls.find(([kind]) => kind === 'share')[1];
-  assert.match(text, /Updated name scored 88/); assert.match(text, /Live, so far/);
+  assert.match(text, /Updated name scored 88/); assert.match(text, /so far .*Still open/);
   assert.equal(h.calls.filter(([kind]) => kind === 'private').length, 2);
 });
 test('an achievement that is no longer unlocked cannot be shared from a stale button', async () => {

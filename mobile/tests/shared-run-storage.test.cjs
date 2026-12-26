@@ -69,7 +69,7 @@ test('shared-run continuation is readable only by the exact signed-in player and
   assert.equal(await storage.readSharedRunContinuation('b'.repeat(24), session(playerA, accountA)), null);
 });
 
-test('shared-run continuation refuses guest sessions and malformed identifiers', async () => {
+test('shared-run continuation keeps a guest’s run through sign-in and refuses malformed identifiers', async () => {
   let raw = null;
   const store = {
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
@@ -83,10 +83,13 @@ test('shared-run continuation refuses guest sessions and malformed identifiers',
     '44444444-4444-4444-8444-444444444444',
   );
   const guest = { playerToken: signed.playerToken };
-  await assert.rejects(
-    () => storage.writeSharedRunContinuation('a'.repeat(24), '11111111-1111-4111-8111-111111111111', guest),
-    /Sign in/,
-  );
+  const share = 'a'.repeat(24);
+  const run = '11111111-1111-4111-8111-111111111111';
+  await storage.writeSharedRunContinuation(share, run, guest);
+  assert.equal(await storage.readSharedRunContinuation(share, guest), run);
+  assert.equal(await storage.readSharedRunContinuation(share, signed), run, 'signing in on the same player keeps the run');
+  await storage.writeSharedRunContinuation(share, run, signed);
+  assert.equal(await storage.readSharedRunContinuation(share, guest), null, 'an account’s run is hidden after signing out');
   await assert.rejects(
     () => storage.writeSharedRunContinuation('bad', '11111111-1111-4111-8111-111111111111', signed),
     /Invalid shared-run continuation/,

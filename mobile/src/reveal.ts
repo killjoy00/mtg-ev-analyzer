@@ -11,7 +11,7 @@ export function trophyRevealSentence(answer: Pick<DraftRunAnswer, 'historicalMat
 
 export function dailyPeerStatsText(answer: Pick<DraftRunAnswer, 'historicalMatch'>, stats: DailyPeerStats) {
   if (answer.historicalMatch) return `You matched the trophy drafter, along with ${stats.trophy_pick_pct}% of players. (${stats.players} players)`;
-  return `${stats.matching_pick_pct}% picked this · ${stats.trophy_pick_pct}% matched the trophy drafter · ${stats.players} players`;
+  return `${stats.matching_pick_pct}% of players picked this · ${stats.trophy_pick_pct}% matched the trophy drafter (${stats.players} players)`;
 }
 
 export function compactRevealFeedback(answer: Pick<DraftRunAnswer, 'historicalMatch' | 'selectedName'>) {

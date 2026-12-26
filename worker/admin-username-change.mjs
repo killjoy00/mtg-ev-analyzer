@@ -30,8 +30,27 @@ export async function handleAdminUsernameChange(
   let changed;
   try {
     changed=await query(
-      `SELECT result_status,player_id,previous_display_name,new_display_name,username_owned
-       FROM pack1_admin_rename_public_username($1::uuid,$2::uuid,$3,$4::boolean,$5)`,
+      // Shared-run links and friends' results keep a copy of the name. Replace
+      // copies of the old name in the same statement, so a renamed player's old
+      // name can't stay public. Names already scrubbed by moderation don't match.
+      `WITH renamed AS MATERIALIZED (
+         SELECT result_status,player_id,previous_display_name,new_display_name,username_owned
+         FROM pack1_admin_rename_public_username($1::uuid,$2::uuid,$3,$4::boolean,$5)
+       ), owned_shares AS MATERIALIZED (
+         SELECT sh.id,r.previous_display_name,
+           CASE WHEN r.username_owned THEN r.new_display_name ELSE 'A friend' END next_name
+         FROM renamed r
+         JOIN draft_run_sessions s ON s.player_id=r.player_id
+         JOIN draft_run_shares sh ON sh.session_id=s.id
+         WHERE r.result_status='renamed'
+       ), shares AS (
+         UPDATE draft_run_shares sh SET display_name=o.next_name
+         FROM owned_shares o WHERE sh.id=o.id AND sh.display_name=o.previous_display_name
+       ), results AS (
+         UPDATE game_results g SET opponent_name=o.next_name
+         FROM owned_shares o WHERE g.challenge_id=o.id AND g.opponent_name=o.previous_display_name
+       )
+       SELECT result_status,player_id,previous_display_name,new_display_name,username_owned FROM renamed`,
       [rename[1],adminAuthUserId,displayName,owned,reason||null],
     );
   } catch(error) {

@@ -61,6 +61,15 @@ export function readableDate(value,{year=true}={}) {
   return date.toLocaleDateString(undefined,year?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric'});
 }
 
+// Daily finishes are Pacific calendar dates (YYYY-MM-DD), not instants, so
+// format them without shifting to the viewer's time zone.
+export function readableDay(value,{year=true}={}) {
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return '';
+  const date=new Date(value+'T12:00:00Z');
+  if(Number.isNaN(date.getTime())||date.toISOString().slice(0,10)!==value)return '';
+  return date.toLocaleDateString(undefined,{month:'short',day:'numeric',...(year?{year:'numeric'}:{}),timeZone:'UTC'});
+}
+
 function shortDate(value) {
   return readableDate(value,{year:false});
 }
@@ -120,12 +129,12 @@ function historyRow(row,names) {
 
 function dailyPreviewRow(row,names) {
   const pct=num(row.percentile);
-  return '<li><span>'+esc(row.date||'')+'</span><strong>'+esc(environmentName(names,row.set_id))+'</strong><b>'+num(row.score)+'</b><small>'+(pct?'Top '+pct+'%':'#'+num(row.rank)+' of '+num(row.total))+'</small></li>';
+  return '<li><span>'+esc(readableDay(row.date,{year:false}))+'</span><strong>'+esc(environmentName(names,row.set_id))+'</strong><b>'+num(row.score)+'</b><small>'+(pct?'Top '+pct+'%':'#'+num(row.rank)+' of '+num(row.total))+'</small></li>';
 }
 
 function dailyDetailRow(row,names,index) {
   const pct=num(row.percentile);
-  return '<li><div><strong>'+esc([environmentName(names,row.set_id),historyModeName(row.set_id,row.mode)].filter(Boolean).join(' · '))+'</strong><span>'+esc(row.date||'')+(row.final===false?' · Still open':'')+'</span></div><b>'+num(row.score)+'</b><em>'+(pct?'Top '+pct+'%'+(row.final===false?' so far':'')+' · #'+num(row.rank)+' of '+num(row.total):num(row.total)+' ranked players')+'</em><button type="button" class="text-button" data-share-daily="'+index+'">Share</button></li>';
+  return '<li><div><strong>'+esc([environmentName(names,row.set_id),historyModeName(row.set_id,row.mode)].filter(Boolean).join(' · '))+'</strong><span>'+esc(readableDay(row.date))+(row.final===false?' · Still open':'')+'</span></div><b>'+num(row.score)+'</b><em>'+(pct?'Top '+pct+'%'+(row.final===false?' so far':'')+' · #'+num(row.rank)+' of '+num(row.total):num(row.total)+' ranked players')+'</em><button type="button" class="text-button" data-share-daily="'+index+'">Share</button></li>';
 }
 
 function archiveMarkup(progress) {

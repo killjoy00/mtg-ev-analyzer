@@ -538,6 +538,14 @@ try{
       await page.goto(base+'/?game=draft-run&run='+id);
       await page.locator('.run-result-page').waitFor();
       assert.equal(await page.locator('.run-review-list li').count(),puzzles.length);
+      // Names can arrive after a finished run is already on screen. The recap
+      // must then replace its set codes without another render.
+      await page.route('**/data/set-display-names.json',async route=>{await new Promise(done=>setTimeout(done,1200));await route.continue();},{times:1});
+      await page.goto(base+'/?game=draft-run&run='+id);
+      await page.locator('.run-result-page').waitFor();
+      const firstSet=page.locator('.run-review-list [data-set-name]').first(),lateName=JSON.parse(fs.readFileSync('data/set-display-names.json','utf8')).names[puzzles[0].set_id];
+      assert.notEqual(await firstSet.textContent(),lateName);
+      await page.waitForFunction(name=>document.querySelector('.run-review-list [data-set-name]')?.textContent===name,lateName);
       assert.match(await page.locator('.run-final-score').innerText(),/0\/8 creator picks matched · 0\/8 trophy picks matched/);
       await page.evaluate(()=>{window.__completedShares=0;document.addEventListener('pack1:share-completed',()=>window.__completedShares++);});
       await page.locator('#run-share').click();

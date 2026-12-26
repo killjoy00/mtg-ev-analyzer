@@ -40,6 +40,7 @@ function compiler(mocks) {
       if (request.startsWith('@/') || request.startsWith('.')) {
         const base = request.startsWith('@/') ? path.resolve(request.slice(2)) : path.resolve(path.dirname(filename), request);
         const target = [base, `${base}.ts`, `${base}.tsx`].find(file => fs.existsSync(file) && fs.statSync(file).isFile());
+        if (target?.endsWith('.json')) return JSON.parse(fs.readFileSync(target, 'utf8'));
         if (target) return load(target);
       }
       return Module.prototype.require.call(mod, request);

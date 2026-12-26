@@ -3,7 +3,7 @@ import type { CareerHistoryPage, CareerHistoryRow, CareerProfile } from '@/src/a
 import type { MobileSession } from '@/src/storage/session';
 
 export class InvalidPublicProfileError extends Error {
-  constructor() { super('This public profile could not be verified. Reload the profile.'); this.name = 'InvalidPublicProfileError'; }
+  constructor() { super('Couldn’t load this profile. Try again.'); this.name = 'InvalidPublicProfileError'; }
 }
 
 export function publicProfileKey(value: unknown): string {

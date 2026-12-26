@@ -23,6 +23,9 @@ const signedSession = (id = ACCOUNT) => ({
 });
 const guestSession = () => ({ playerToken: signedSession().playerToken, subjectId: PLAYER });
 const clone = (value) => structuredClone(value);
+class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
 function deferred() {
   let resolve;
   let reject;
@@ -91,7 +94,7 @@ function run(count = 0, complete = false) {
     complete, score: complete ? 88 : null, leaderboard_eligible: false,
     answers: Array.from({ length: count }, (_, index) => answer(index)), current: complete ? null : puzzle(count),
     rerolls: { set: 0, pack: 0 }, set_reroll_allowed: false, custom_set_ids: [],
-    comparison: complete ? { name: 'Opponent', score: 82, exact: true } : null };
+    comparison: { name: 'Opponent', score: 82, exact: true } };
 }
 
 async function fixture(options = {}) {
@@ -177,7 +180,7 @@ async function fixture(options = {}) {
     },
     'react-native-safe-area-context': { SafeAreaView: host('SafeAreaView') },
     'expo-clipboard': { setStringAsync: async value => { calls.push(['copy',value]); return true; } },
-    '@/src/api/client': { ApiError: class ApiError extends Error {} },
+    '@/src/api/client': { ApiError },
     '@/src/api/guest': { ensureGuestSession: async () => sessionApi.readSession() },
     '@/src/api/account': {
       signInWithEmail: async () => { calls.push(['email-auth']); return finishAuth(); },
@@ -203,17 +206,17 @@ async function fixture(options = {}) {
         return { id, name: id === SHARE ? 'Opponent' : 'Other invitation', score: 82, scores: [], run_length: 8, environment: server.environment };
       },
       startSharedDraftRun: async (session, id) => {
-        calls.push(['start', id, session.accountUser.id]);
+        calls.push(['start', id, session.accountUser?.id]);
         if (options.startRun) return options.startRun(id, session);
         return clone(server);
       },
       loadDraftRun: async (id, session) => {
-        calls.push(['get', id, session.accountUser.id]);
+        calls.push(['get', id, session.accountUser?.id]);
         if (options.loadRun) return options.loadRun(id, session);
         return clone(server);
       },
       submitDraftRunPick: async (current, cardId, session) => {
-        calls.push(['pick', current.id, cardId, current.revision, session.accountUser.id]);
+        calls.push(['pick', current.id, cardId, current.revision, session.accountUser?.id]);
         if (options.submitPick) return options.submitPick(current, cardId, session);
         server = run(current.answers.length + 1, current.answers.length + 1 === 8);
         if (options.lostPick) throw new Error('Pick response lost after commit.');
@@ -253,6 +256,7 @@ async function fixture(options = {}) {
     calls, store,
     get root() { return root; },
     text: () => text(root.toJSON()),
+    async openAccount() { await act(async () => { mocks['expo-router'].router.push({ pathname: '/account', params: { returnTo: 'shared', shared: params.shared } }); await flush(); }); },
     count: (method) => calls.filter(([kind]) => kind === method).length,
     button,
     async press(label) {
@@ -290,7 +294,8 @@ test('invite requires explicit acceptance and uses the actual gameplay screen wi
   const h = await fixture({ run: { ...run(), rerolls: { set: 2, pack: 2 }, set_reroll_allowed: true } });
   try {
     assert.match(h.text(), /Can you beat their score\?/);
-    assert.match(h.text(), /A free account is all you need\. No Elite membership required\./);
+    assert.match(h.text(), /Opponent\s+sent you\s+8\s+picks from trophy drafts\. You’ll see the same packs and earlier picks\./);
+    assert.match(h.text(), /This shared run is free to play\. No account or Elite membership required\./);
     assert.doesNotMatch(h.text(), /practice access is required/);
     assert.equal(h.count('start'), 0);
     await h.press('Play this run');
@@ -299,6 +304,64 @@ test('invite requires explicit acceptance and uses the actual gameplay screen wi
     assert.equal(JSON.parse(h.store.get(CHECKPOINT_KEY)).runId, RUN);
     assert.doesNotMatch(h.text(), /New pack|New set/);
     assert.equal(h.count('daily') + h.count('practice') + h.count('reroll'), 0);
+  } finally { await h.close(); }
+});
+
+test('a guest plays, leaves, reopens and finishes a friend’s run without an account', async () => {
+  const h = await fixture({ guest: true });
+  try {
+    assert.doesNotMatch(h.text(), /Sign in/);
+    await h.press('Play this run');
+    assert.deepEqual(h.calls.find(([kind]) => kind === 'start'), ['start', SHARE, undefined]);
+    assert.equal(JSON.parse(h.store.get(CHECKPOINT_KEY)).accountUserId, null);
+    assert.match(h.text(), /Opponent scored 82\. You’re playing the same 8 packs\./);
+    for (let round = 0; round < 8; round += 1) {
+      await h.press('Pick Card A');
+      await h.press('Confirm pick');
+      if (round === 3) await h.remount();
+      await h.press(round === 7 ? 'See result' : 'Next pick');
+    }
+    assert.match(h.text(), /You: 88 · Opponent: 82/);
+    assert.doesNotMatch(h.text(), /Sign in|leaderboard yet/);
+    assert.equal(h.count('start'), 1);
+    assert.equal(h.count('pick'), 8);
+  } finally { await h.close(); }
+});
+
+test('a guest who signs in on the same player keeps the shared run', async () => {
+  const h = await fixture({ guest: true });
+  try {
+    await h.press('Play this run');
+    await h.press('Pick Card A');
+    await h.press('Confirm pick');
+    await h.switchSession(signedSession());
+    assert.match(h.text(), /Your pick\s+Card A/);
+    assert.equal(h.count('start'), 1);
+  } finally { await h.close(); }
+});
+
+test('signing out does not show the account’s shared run to a guest', async () => {
+  const h = await fixture({ guest: true, checkpoint: true });
+  try {
+    assert.match(h.text(), /Can you beat their score\?/);
+    assert.equal(h.count('get'), 0);
+  } finally { await h.close(); }
+});
+
+test('a link that is gone uses the web’s message and offers no retry', async () => {
+  const h = await fixture({ guest: true, loadInfo: async () => { throw new ApiError('Not found.', 404); } });
+  try {
+    assert.match(h.text(), /This challenge is no longer available\./);
+    assert.match(h.text(), /Ask your friend for a new challenge link\./);
+    assert.equal(h.button('Try again'), undefined);
+    await h.press('Back to Dailies');
+  } finally { await h.close(); }
+});
+
+test('playing a friend’s different packs says so during the run', async () => {
+  const h = await fixture({ checkpoint: true, run: { ...run(), comparison: { name: 'Opponent', score: 82, exact: false } } });
+  try {
+    assert.match(h.text(), /Opponent scored 82\. You’re playing different packs from your friend, so this run counts as practice\./);
   } finally { await h.close(); }
 });
 
@@ -389,7 +452,7 @@ for (const provider of ['email', 'Google', 'Apple']) {
   test(`${provider} sign-in returns to the exact invitation despite failed optional enrichment`, async () => {
     const h = await fixture({ guest: true });
     try {
-      await h.press('Sign in to play this run');
+      await h.openAccount();
       if (provider === 'email') {
         await h.input('Email', 'qa@example.invalid');
         await h.input('Password', 'test-password');
@@ -438,8 +501,11 @@ test('a completed result uses server comparison and server environment in sharin
   const h = await fixture({ checkpoint: true, run: { ...run(8, true), environment: 'powered-cube' } });
   try {
     assert.match(h.text(), /How you did/);
-    assert.match(h.text(), /You won this shared run/);
-    assert.match(h.text(), /Opponent/);
+    assert.match(h.text(), /POWERED CUBE RUN COMPLETE/);
+    assert.match(h.text(), /You: 88 · Opponent: 82/);
+    assert.doesNotMatch(h.text(), /You won|friend won|Saved to your career/);
+    assert.ok(h.button('Start Another Powered Cube Run'));
+    assert.ok(h.button('View your stats'));
     await h.press('Share Pack One result');
     const payload = h.calls.find(([kind]) => kind === 'share')[1].message;
     assert.match(payload, /Powered Cube · Shared run/);

@@ -4,6 +4,7 @@ import {generateKeyPairSync,sign,verify,createPublicKey} from 'node:crypto';
 import {createGooglePlayRuntime,createGooglePlayAccessTokenSource} from '../worker/google-play-runtime-config.mjs';
 import {readGooglePlayNotification} from '../worker/google-play-rtdn.mjs';
 import {handleGooglePlaySubscriptions,googlePlayMobileStatus,runGooglePlayMaintenance} from '../worker/google-play-routes.mjs';
+import {accountCapabilities} from '../worker/capabilities.mjs';
 import {readJson} from '../worker/request-json.mjs';
 import {googlePlayTokenFingerprint} from '../worker/google-play-subscriptions.mjs';
 import {gateway,routeFamily} from '../edge/gateway.mjs';
@@ -80,6 +81,8 @@ const nativeRequest=(action,body,headers=nativeHeaders)=>new Request('https://fi
   {method:action==='status'?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
 function statusQuery({caps=[],row=null,queued=false}={}){
   return async(sql,params)=>{
+    // Grants belong to the signed-in account. A wrong or missing id finds none.
+    if(sql.includes('SELECT DISTINCT capability')&&params[0]!==account)return {rows:[]};
     if(sql.includes('SELECT DISTINCT capability'))return {rows:caps.map(capability=>({capability}))};
     if(sql.includes('pack1_issue_google_play_account_ref'))return {rows:[{ref:binding}]};
     if(sql.includes('SELECT status,expires_at'))return {rows:row?[row]:[]};
@@ -98,6 +101,16 @@ test('status suppresses duplicate billing for all Elite sources and pending/held
   }
   const result=await googlePlayMobileStatus(statusQuery(),id,{ready:false});
   assert.equal(result.configured,false);assert.equal(result.account_binding,null);
+});
+test('a linked Play subscription that grants Elite reports as active',async()=>{
+  const caps=['custom_corpus','unlimited_cube_practice'],row={status:'active',eligible:'t',acknowledged:'t'};
+  const result=await googlePlayMobileStatus(statusQuery({caps,row}),id,{ready:true,checkout:true});
+  assert.equal(result.subscription.active,true);
+  assert.equal(result.checkout_allowed,false);
+  assert.ok(caps.every(cap=>result.account_capabilities.includes(cap)));
+});
+test('capability lookups refuse a session object instead of reporting a free account',async()=>{
+  await assert.rejects(accountCapabilities({user_id:account},statusQuery()),/auth_user_id/);
 });
 test('verify rejects browser credentials, client-supplied provider data and disabled runtime',async()=>{
   let identities=0;

@@ -34,7 +34,7 @@ function harness() {
   const records = new Map();
   const calls = [];
   const run = { id: RUN, day: null, revision: 3, answers: [{ score: 88 }], complete: false };
-  const key = (share, owner) => `${owner.subjectId}:${owner.accountUser.id}:${share}`;
+  const key = (share, owner) => `${owner.subjectId}:${owner.accountUser?.id ?? 'guest'}:${share}`;
   const io = {
     async readSession() { return current; },
     async readContinuation(share, owner) { calls.push(['read', share]); return records.get(key(share, owner)) ?? null; },
@@ -193,12 +193,21 @@ test('another signed-in account does not reuse the first account checkpoint', as
   assert.equal(count(h, 'get'), 0);
 });
 
-test('guest, invalid share, and conflicting player identity are rejected before IO', async () => {
+test('a guest can start a shared run', async () => {
+  const h = harness();
+  const guest = { playerToken: session().playerToken, subjectId: session().subjectId };
+  h.switchTo(guest);
+  const started = await h.recovery().start(SHARE, guest);
+  assert.equal(started.id, h.run.id);
+  assert.equal(count(h, 'post'), 1);
+});
+
+test('an account without an identity, an invalid share, and a conflicting player are rejected before IO', async () => {
   const h = harness();
   const recovery = h.recovery();
-  await assert.rejects(recovery.start(SHARE, { playerToken: session().playerToken }), /Sign in/);
+  await assert.rejects(recovery.start(SHARE, { playerToken: session().playerToken, accountToken: 'B'.repeat(43) }), /Couldn’t open/);
   await assert.rejects(recovery.start('b'.repeat(12), h.current()), /Invalid shared/);
-  await assert.rejects(recovery.start(SHARE, { ...session(), subjectId: OTHER_RUN }), /Sign in/);
+  await assert.rejects(recovery.start(SHARE, { ...session(), subjectId: OTHER_RUN }), /Couldn’t open/);
   assert.equal(h.calls.length, 0);
 });
 

@@ -30,7 +30,7 @@ function ResumeSharedRunScreen() {
     try {
       const session = await readSession();
       if (request !== generation.current) return;
-      if (!session?.accountToken) { setState('signin'); return; }
+      if (!session) { setState('signin'); return; }
       const saved = await readLatestSharedRunContinuation(session);
       const current = await readSession();
       if (request !== generation.current) return;
@@ -39,13 +39,15 @@ function ResumeSharedRunScreen() {
         setState('error');
         return;
       }
-      if (!saved) { setState('empty'); return; }
+      // A guest's own run opens directly. Without one, the run may belong to
+      // an account they have signed out of.
+      if (!saved) { setState(session.accountToken ? 'empty' : 'signin'); return; }
       // Do not put the run UUID or credentials into an incoming navigation link.
       // The destination recovers that UUID from identity-scoped SecureStore.
       router.replace({ pathname: '/shared-run', params: { shared: saved.shareId } });
     } catch (reason: unknown) {
       if (request !== generation.current) return;
-      setError(reason instanceof Error ? reason.message : 'The saved run could not be read.');
+      setError(reason instanceof Error ? reason.message : 'Couldn’t open your saved run.');
       setState('error');
     }
   }, []);
@@ -63,18 +65,18 @@ function ResumeSharedRunScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.page}>
-        <Text style={styles.title}>Saved shared activity</Text>
-        {state === 'loading' ? <><ActivityIndicator /><Text style={styles.body}>Finding your saved run on this device...</Text></> : null}
+        <Text style={styles.title}>Your last shared run</Text>
+        {state === 'loading' ? <><ActivityIndicator /><Text style={styles.body}>Finding your run…</Text></> : null}
         {state === 'signin' ? <>
-          <Text style={styles.body}>Sign in to the same Pack One account to reopen this device&apos;s saved shared run.</Text>
+          <Text style={styles.body}>No shared run is saved here. If you were signed in when you played it, sign in to that account to open it.</Text>
           <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/account', params: { returnTo: 'shared-recovery' } })} style={styles.button}>
-            <Text style={styles.buttonText}>Sign in to recover your run</Text>
+            <Text style={styles.buttonText}>Sign in</Text>
           </Pressable>
         </> : null}
-        {state === 'empty' ? <Text style={styles.body}>No shared run is saved for this account on this device. Open a friend&apos;s invitation to play or recover a previous shared run.</Text> : null}
+        {state === 'empty' ? <Text style={styles.body}>No shared run is saved for this account. Open your friend’s link to play it.</Text> : null}
         {state === 'error' ? <>
           <Text accessibilityRole="alert" style={styles.body}>{error}</Text>
-          <Text style={styles.body}>Your saved checkpoint has not been deleted. No new run has been started.</Text>
+          <Text style={styles.body}>Your saved run hasn’t changed.</Text>
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.button}>
             <Text style={styles.buttonText}>Try again</Text>
           </Pressable>

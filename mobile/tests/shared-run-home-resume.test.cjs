@@ -122,7 +122,7 @@ async function fixture(options = {}) {
       DAILY_ENVIRONMENT_META: Object.fromEntries(['mixed', 'powered-cube', 'latest'].map((id) => [id, { title: id, eyebrow: id, description: id, resultTitle: id }])),
       isDailyEnvironment: (value) => ['mixed', 'powered-cube', 'latest'].includes(value),
       loadDailyStatus: async () => { throw new Error('Home enrichment offline.'); },
-      loadDraftRun: async (id, current) => { calls.push(['get', id, current.accountUser.id]); if (options.runError) throw Error('Run unavailable'); return run; },
+      loadDraftRun: async (id, current) => { calls.push(['get', id, current.accountUser?.id ?? null]); if (options.runError) throw Error('Run unavailable'); return run; },
       loadSharedDraftRunInfo: async () => { calls.push(['preview']); throw new Error('Saved run should not need invitation preview.'); },
       startSharedDraftRun: async () => { calls.push(['start']); throw new Error('Resume must never start another run.'); },
       startDailyDraftRun: async () => { calls.push(['daily']); throw new Error('Resume is not a Daily.'); },
@@ -163,7 +163,7 @@ async function fixture(options = {}) {
 test('Practice recovery opens the stored shared run without the invitation URL or Daily enrichment', async () => {
   const h = await fixture();
   try {
-    await h.press('Continue shared run');
+    await h.press('Continue run');
     assert.match(h.text(), /Saved Card/);
     assert.deepEqual(h.calls.find(([kind]) => kind === 'get'), ['get', RUN, ACCOUNT]);
     assert.equal(h.calls.some(([kind]) => ['start', 'daily', 'preview'].includes(kind)), false);
@@ -177,8 +177,8 @@ for (const saved of [null, 'malformed checkpoint']) {
   test(`Practice recovery handles ${saved === null ? 'missing' : 'corrupt'} storage without creating a run`, async () => {
     const h = await fixture({ saved });
     try {
-      assert.equal(h.hasButton('Continue shared run'), false);
-      assert.doesNotMatch(h.text(), /Shared activity|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
+      assert.equal(h.hasButton('Continue run'), false);
+      assert.doesNotMatch(h.text(), /Your last shared run|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
       assert.equal(h.calls.some(([kind]) => ['get', 'start', 'replace'].includes(kind)), false);
     } finally { await h.close(); }
   });
@@ -187,8 +187,8 @@ for (const saved of [null, 'malformed checkpoint']) {
 test('another account cannot discover the previous account checkpoint from Practice', async () => {
   const h = await fixture({ session: session(OTHER) });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
-    assert.doesNotMatch(h.text(), /Shared activity|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
+    assert.equal(h.hasButton('Continue run'), false);
+    assert.doesNotMatch(h.text(), /Your last shared run|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
     assert.equal(h.calls.some(([kind]) => kind === 'get' || kind === 'replace'), false);
     assert.equal(h.store.get(SAVED), checkpoint());
   } finally { await h.close(); }
@@ -197,12 +197,26 @@ test('another account cannot discover the previous account checkpoint from Pract
 test('guest recovery requests sign-in and a saved same-account session resumes afterward', async () => {
   const h = await fixture({ route: '/resume-shared-run', session: { playerToken: session().playerToken, subjectId: PLAYER } });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
-    assert.match(h.text(), /Sign in to the same Pack One account/);
-    await h.press('Sign in to recover your run');
+    assert.equal(h.hasButton('Continue run'), false);
+    assert.match(h.text(), /If you were signed in when you played it, sign in to that account/);
+    await h.press('Sign in');
     await h.writeSession(session());
     assert.match(h.text(), /Saved Card/);
     assert.equal(h.calls.some(([kind]) => kind === 'start'), false);
+  } finally { await h.close(); }
+});
+
+test('a guest sees and reopens their own shared run without signing in', async () => {
+  const guest = { playerToken: session().playerToken, subjectId: PLAYER };
+  const saved = JSON.stringify({ shareId: SHARE, runId: RUN, playerId: PLAYER, accountUserId: null });
+  const h = await fixture({ session: guest, saved });
+  try {
+    assert.match(h.text(), /Your last shared run/);
+    await h.press('Continue run');
+    assert.match(h.text(), /Saved Card/);
+    assert.deepEqual(h.calls.find(([kind]) => kind === 'get'), ['get', RUN, null]);
+    assert.equal(h.calls.some(([kind]) => kind === 'start'), false);
+    assert.doesNotMatch(fs.readFileSync('src/screens/practice.tsx', 'utf8'), /guest \? null : <SharedRunRecovery/, 'Practice shows the panel to guests too');
   } finally { await h.close(); }
 });
 
@@ -210,23 +224,23 @@ test('an identity change during discovery cannot route to the previous account r
   const read = deferred();
   const h = await fixture({ delayRead: read });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
+    assert.equal(h.hasButton('Continue run'), false);
     await h.writeSession(session(OTHER));
     await act(async () => { read.resolve(checkpoint()); await flush(); });
     assert.equal(h.calls.some(([kind]) => kind === 'replace' || kind === 'get'), false);
-    assert.doesNotMatch(h.text(), /Shared activity|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
+    assert.doesNotMatch(h.text(), /Your last shared run|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
   } finally { await h.close(); }
 });
 
 test('locked storage keeps the checkpoint and offers a read-only retry', async () => {
   const h = await fixture({ locked: true });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
-    assert.match(h.text(), /Could not check your saved shared run/);
+    assert.equal(h.hasButton('Continue run'), false);
+    assert.match(h.text(), /Couldn’t load your shared run/);
     assert.equal(h.store.get(SAVED), checkpoint());
     h.unlock();
-    await h.press('Retry shared activity');
-    await h.press('Continue shared run');
+    await h.press('Try again');
+    await h.press('Continue run');
     assert.match(h.text(), /Saved Card/);
     assert.equal(h.calls.some(([kind]) => kind === 'start'), false);
   } finally { await h.close(); }
@@ -235,19 +249,19 @@ test('locked storage keeps the checkpoint and offers a read-only retry', async (
 test('a player-token and subject mismatch cannot discover a checkpoint', async () => {
   const h = await fixture({ session: { ...session(), subjectId: OTHER } });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
-    assert.doesNotMatch(h.text(), /Shared activity|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
+    assert.equal(h.hasButton('Continue run'), false);
+    assert.doesNotMatch(h.text(), /Your last shared run|No shared run is saved for this account/, 'empty Practice should not show a speculative shared-activity panel');
     assert.equal(h.calls.some(([kind]) => kind === 'get' || kind === 'replace'), false);
   } finally { await h.close(); }
 });
 
 
-test('a completed checkpoint exposes View shared result without creating an attempt', async () => {
+test('a completed checkpoint exposes View result without creating an attempt', async () => {
   const h = await fixture({ complete: true });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
-    assert.equal(h.hasButton('View shared result'), true);
-    await h.press('View shared result');
+    assert.equal(h.hasButton('Continue run'), false);
+    assert.equal(h.hasButton('View result'), true);
+    await h.press('View result');
     assert.equal(h.calls.some(([kind]) => kind === 'start'), false);
   } finally { await h.close(); }
 });
@@ -255,10 +269,10 @@ test('a completed checkpoint exposes View shared result without creating an atte
 test('an unavailable server run never offers an unverified continuation or replacement', async () => {
   const h = await fixture({ runError: true });
   try {
-    assert.equal(h.hasButton('Continue shared run'), false);
-    assert.equal(h.hasButton('View shared result'), false);
-    assert.match(h.text(), /checkpoint is retained/);
-    await h.press('Retry shared activity');
+    assert.equal(h.hasButton('Continue run'), false);
+    assert.equal(h.hasButton('View result'), false);
+    assert.match(h.text(), /It’s still saved/);
+    await h.press('Try again');
     assert.equal(h.calls.some(([kind]) => ['start', 'daily', 'replace'].includes(kind)), false);
     assert.equal(h.store.get(SAVED), checkpoint());
   } finally { await h.close(); }

@@ -114,39 +114,40 @@ async function mount(t, options = {}) {
 
 test('only active environments appear in native archive with their actual serving data', async (t) => {
   const h = await mount(t);
-  assert.match(h.text(), /1\s*\/\s*2\s*environments played/);
-  assert.match(h.text(), /Favorite/); assert.match(h.text(), /Special environment/);
+  assert.match(h.text(), /1\s*\/\s*2\s*sets played/);
+  assert.match(h.text(), /Favorite/); assert.match(h.text(), /Special format/);
   assert.doesNotMatch(h.text(), /Crimson Vow|not currently live|historical progress/i);
   await h.press('View Marvel set details');
-  assert.match(h.text(), /1,200\s*verified decisions/); assert.match(h.text(), /serving-fixture/);
+  assert.match(h.text(), /1,200\s*first-pack picks from\s*300\s*Premier Draft trophies/); assert.match(h.text(), /Data through\s+Sep 24, 2026/);
+  assert.doesNotMatch(h.text(), /serving-fixture|verified decisions|training drafts|Archive code|2026-09/);
   assert.equal(h.calls.filter(([kind]) => kind === 'archive').length, 1);
 });
 test('archive search and played filters only use Live environment records', async (t) => {
   const h = await mount(t);
-  await h.press('Show unplayed environments'); assert.doesNotMatch(h.text(), /3 games/);
-  const field = h.root.root.findAll(node => node.type === 'TextInput' && node.props.accessibilityLabel === 'Search archive environments')[0];
+  await h.press('Show unplayed sets'); assert.doesNotMatch(h.text(), /3 games/);
+  const field = h.root.root.findAll(node => node.type === 'TextInput' && node.props.accessibilityLabel === 'Search sets')[0];
   await act(async () => field.props.onChangeText('CUBE'));
   assert.match(h.text(), /Powered Cube/); assert.doesNotMatch(h.text(), /Marvel/);
-  await h.press('Show played environments'); assert.match(h.text(), /No environments match/);
+  await h.press('Show played sets'); assert.match(h.text(), /No sets match/);
 });
 test('Live catalog failure never exposes inactive sets and retry recovers', async (t) => {
   const h = await mount(t, {
     archive: async () => { throw new Error('live offline'); },
     coverage: async () => { throw new Error('live offline'); },
   });
-  assert.match(h.text(), /Live environments are temporarily unavailable/);
+  assert.match(h.text(), /Couldn’t load the sets\. Refresh to try again\./);
   assert.doesNotMatch(h.text(), /1\s*\/\s*2|Crimson Vow/);
   h.api.archive = async () => [{ id: 'msh', name: 'Marvel', dataDate: null }];
   h.api.coverage = async () => ({ corpus_version: 'new', sets: [
     { set_id: 'msh', set_name: 'Marvel', verified_decisions: 1200, qualified_trophy_drafts: 300, training_drafts: 5000 },
   ] });
-  await h.press('Refresh environments');
-  assert.match(h.text(), /1\s*\/\s*1\s*environments played/);
+  await h.press('Refresh sets');
+  assert.match(h.text(), /1\s*\/\s*1\s*sets played/);
   assert.doesNotMatch(h.text(), /live offline/);
 });
 test('missing Live catalog is unavailable rather than zero of zero complete', async (t) => {
   const h = await mount(t, { archive: async () => { throw new Error('archive offline'); } });
-  assert.match(h.text(), /Live environments are temporarily unavailable/);
+  assert.match(h.text(), /Couldn’t load the sets\. Refresh to try again\./);
   assert.doesNotMatch(h.text(), /0\s*\/\s*0/);
   await h.press('Achievements'); assert.match(h.text(), /First Pack/);
 });
@@ -182,28 +183,28 @@ test('unparseable or raw PostgreSQL dates hide the Last played and Earned lines'
 test('Daily finishes show only the latest twelve and preserve sharing a dated zero-score finish', async (t) => {
   const record = profile(); record.daily_history = Array.from({ length: 14 }, (_, index) => daily(14 - index, { final: index !== 0 }));
   const h = await mount(t, { params: { tab: 'daily' }, private: async () => record });
-  assert.match(h.text(), /2026-09-14/);
-  assert.match(h.text(), /2026-09-03/);
-  assert.doesNotMatch(h.text(), /2026-09-0[12]/);
-  assert.equal(h.root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel?.startsWith('Share mixed Daily finish')).length, 12);
-  await h.press('Share mixed Daily finish 2026-09-14 draft_run');
+  assert.match(h.text(), /Sep 14, 2026/);
+  assert.match(h.text(), /Sep 3, 2026/);
+  assert.doesNotMatch(h.text(), /Sep [12], 2026|2026-09/);
+  assert.equal(h.root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel?.startsWith('Share Draft Run Daily finish')).length, 12);
+  await h.press('Share Draft Run Daily finish, Sep 14, 2026');
   const value = h.calls.find(([kind]) => kind === 'share')[1].message;
-  assert.match(value, /0\/100/); assert.match(value, /Daily 2026-09-14/); assert.match(value, /Live, so far/);
+  assert.match(value, /0\/100/); assert.match(value, /Daily Sep 14, 2026/); assert.match(value, /so far · #2 of 10 · Still open/);
   assert.doesNotMatch(value, /today|daily=1|profile=/);
 });
 test('a share-sheet failure exposes selectable verified text and sign-out removes it', async (t) => {
   const h = await mount(t, { params: { tab: 'daily' }, share: async () => { throw new Error('sheet unavailable'); } });
-  await h.press('Share mixed Daily finish 2026-09-25 draft_run');
+  await h.press('Share Draft Run Daily finish, Sep 25, 2026');
   assert.match(h.text(), /sheet unavailable/);
-  const selectable = h.root.root.findAll((node) => node.type === 'Text' && node.props.accessibilityLabel === 'Verified activity share text')[0];
+  const selectable = h.root.root.findAll((node) => node.type === 'Text' && node.props.accessibilityLabel === 'Text to share')[0];
   assert.equal(selectable.props.selectable, true);
-  await h.signOut(); assert.doesNotMatch(h.text(), /Player A|2026-09-25|Verified share text/);
+  await h.signOut(); assert.doesNotMatch(h.text(), /Player A|Sep 25|copy this text/);
 });
 test('public A-to-B navigation discards a delayed A share without touching native identity', async (t) => {
   const pending = deferred(); let reads = 0;
   const response = (key) => ({ ...profile(), player: { display_name: key === KEY ? 'Player A' : 'Player B', profile_public: true, profile_key: key } });
   const h = await mount(t, { params: { profileKey: KEY, tab: 'daily' }, public: async (key) => key === KEY && ++reads > 1 ? pending.promise : response(key) });
-  await h.press('Share mixed Daily finish 2026-09-25 draft_run');
+  await h.press('Share Draft Run Daily finish, Sep 25, 2026');
   await h.navigate({ profileKey: OTHER_KEY, tab: 'daily' }); assert.match(h.text(), /Player B/);
   await act(async () => { pending.resolve(response(KEY)); await drain(); });
   assert.equal(h.calls.filter(([kind]) => ['share', 'private', 'session'].includes(kind)).length, 0);
@@ -249,7 +250,7 @@ test('the existing ProfileOverview entry points preserve private versus exact pu
 
 test('the native share sheet receives the tapped control anchor for iPad', async (t) => {
   const h = await mount(t, { params: { tab: 'daily' } });
-  const button = h.root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Share mixed Daily finish 2026-09-25 draft_run')[0];
+  const button = h.root.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Share Draft Run Daily finish, Sep 25, 2026')[0];
   await act(async () => { button.props.onPress({ nativeEvent: { target: 123 } }); await drain(); });
   assert.deepEqual(h.calls.find(([kind]) => kind === 'share')[2], { anchor: 123 });
 });
@@ -262,9 +263,9 @@ test('Stats shows five Daily finishes with a link to the latest twelve', async (
   await act(async () => { root = Renderer.create(React.createElement(Overview, { profile: record })); });
   t.after(async () => { await act(async () => root.unmount()); });
   const overview = text(root.toJSON());
-  assert.match(overview, /2026-09-14/);
-  assert.match(overview, /2026-09-10/);
-  assert.doesNotMatch(overview, /2026-09-09/);
+  assert.match(overview, /Sep 14/);
+  assert.match(overview, /Sep 10/);
+  assert.doesNotMatch(overview, /Sep 9|2026-09/);
   const button = root.root.findAll(node => node.type === 'Pressable' && node.props.accessibilityLabel === 'View last 12 Daily finishes')[0];
   assert.ok(button);
   await act(async () => button.props.onPress());

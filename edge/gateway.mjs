@@ -154,7 +154,11 @@ function selectedCookies(request) {
 function cookieValue(cookieHeader,name) {
   for(const part of String(cookieHeader||'').split(';')) {
     const item=part.trim(),index=item.indexOf('=');
-    if(index>=0&&item.slice(0,index)===name)return decodeURIComponent(item.slice(index+1));
+    if(index>=0&&item.slice(0,index)===name) {
+      // A malformed percent-escape is untrusted input, not a gateway failure.
+      try{return decodeURIComponent(item.slice(index+1));}
+      catch{return null;}
+    }
   }
   return null;
 }

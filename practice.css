@@ -24,6 +24,11 @@
   margin-bottom: 14px;
 }
 
+.practice-hero a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
 .practice-hero > p:not(.eyebrow) {
   margin: 0;
   color: var(--muted);

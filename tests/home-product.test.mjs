@@ -491,7 +491,7 @@ test('pick results avoid duplicate visible narration while retaining spoken cont
  const web=fs.readFileSync('draft-run-product.mjs','utf8');
  const native=fs.readFileSync('mobile/app/draft-run.tsx','utf8');
  assert.ok(web.includes(":'How you did'"),'web result heading');
- assert.ok(native.includes("resultTitle: 'How you did'"),'native result heading');
+ assert.ok(native.includes("      : 'How you did';"),'native result heading');
  assert.ok(web.includes('compactResultLabel(answer,compactSentence)'),'web still announces both picks');
  assert.doesNotMatch(web,/<p>\$\{esc\(compactSentence\)\}<\/p>/,'web does not repeat the selection below the reveal');
  assert.ok(native.includes('accessibilityLabel={`${trophyRevealSentence(answer)}${compactSentence ?'), 'native still announces both picks');

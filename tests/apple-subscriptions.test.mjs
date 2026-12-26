@@ -73,6 +73,7 @@ test('server verification ignores unsigned client account and product claims',as
       expires_at:new Date(NOW+86400000).toISOString(),
       auto_renew_enabled:null,
     }]};
+    if(sql.includes('SELECT DISTINCT capability')&&params[0]!==ACCOUNT)return {rows:[]};
     if(sql.includes('SELECT DISTINCT capability'))return {rows:[
       {capability:'custom_corpus'},
       {capability:'unlimited_cube_practice'},
@@ -100,7 +101,9 @@ test('server verification ignores unsigned client account and product claims',as
   });
 
   assert.equal(response.status,200);
-  assert.equal((await response.json()).verified,true);
+  const verified=await response.json();
+  assert.equal(verified.verified,true);
+  assert.ok(verified.account_capabilities.includes('custom_corpus')&&verified.account_capabilities.includes('unlimited_cube_practice'));
   assert.equal(appliedParams[0],ACCOUNT);
   assert.equal(appliedParams[3],APPLE_ELITE_PRODUCT_ID);
 });

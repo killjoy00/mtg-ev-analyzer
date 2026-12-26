@@ -336,7 +336,7 @@ function LeaderboardScreen() {
         <>
           {header}
           <View style={styles.center}>
-            <Text style={styles.errorTitle}>Couldn&apos;t load the leaderboard</Text>
+            <Text style={styles.errorTitle}>Couldn’t load the leaderboard</Text>
             <Text style={styles.body}>{state.message}</Text>
             <Pressable accessibilityRole="button" onPress={retry} style={styles.retryButton}>
               <Text style={styles.retryText}>Try again</Text>

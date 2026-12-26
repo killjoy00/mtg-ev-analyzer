@@ -492,6 +492,16 @@ try {
   assert.equal(await page.locator('.my-profile-card h2 [data-achievement-mark="explorer5"]').count(),1,'showcased badge sits beside the player name');
   assert.equal(await page.locator('#profile-stats-tab').getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('#profile-account-panel').isHidden(),true);
+  // A Showcase failure must say why, and a second failure must not stack notes.
+  updateMode='taken';
+  const showcase=page.locator('[data-showcase-achievement]').first();
+  for(let attempt=0;attempt<2;attempt++){
+    await showcase.evaluate(button=>button.click());
+    await page.waitForFunction(()=>!document.querySelector('[data-showcase-achievement]')?.disabled&&document.querySelector('[data-showcase-error]'));
+  }
+  assert.equal(await page.locator('[data-showcase-error][role="alert"]').count(),1);
+  assert.ok((await page.locator('[data-showcase-error]').textContent())?.trim());
+  updateMode='success';updatePayload=null;
 
   assert.equal(await page.locator('[role="tab"][id^="profile-"]').count(),3,'My Pack One has three local sections');
   await page.locator('#profile-insights-tab').click();

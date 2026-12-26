@@ -25,6 +25,12 @@ export function dailyModeLabel(environment: string) {
   return environment === 'latest' ? 'Latest Set' : environment === 'powered-cube' ? 'Powered Cube' : 'Draft Run';
 }
 
+// Same run names as the web (draft-run-product.mjs title()).
+export function draftRunTitle(environment: string) {
+  return environment === 'powered-cube' ? 'Powered Cube Run' : environment === 'latest' ? 'Latest Set Run'
+    : environment === 'flashback' ? 'Flashback Draft' : 'Draft Run';
+}
+
 export function shareDate(day: string) {
   // Format the persisted Pacific calendar date, independent of device zone.
   if (!DAY.test(day ?? '')) return '';

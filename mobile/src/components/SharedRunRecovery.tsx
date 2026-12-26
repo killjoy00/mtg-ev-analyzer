@@ -24,7 +24,7 @@ export function SharedRunRecovery() {
       const session = await readSession();
       const saved = session ? await readLatestSharedRunContinuation(session) : null;
       if (id !== generation.current) return;
-      if (!session?.accountToken || !saved) { setState({ kind: 'empty' }); return; }
+      if (!session || !saved) { setState({ kind: 'empty' }); return; }
       const run = await loadDraftRun(saved.runId, session);
       if (id !== generation.current || identity(session) !== identity(await readSession())) return;
       if (run.id !== saved.runId) throw new Error('Unexpected saved run.');
@@ -42,14 +42,14 @@ export function SharedRunRecovery() {
   // continuation or a retryable failure after the checkpoint was found.
   if (state.kind === 'checking' || state.kind === 'empty') return null;
   return <View style={styles.panel}>
-    <Text style={styles.title}>Shared activity</Text>
+    <Text style={styles.title}>Your last shared run</Text>
     <Text style={styles.body}>{state.kind === 'ready'
-      ? 'Saved on this device for your account. Visit My Pack One for your account activity.'
-      : 'Could not check your saved shared run. Your checkpoint is retained; retry to reopen the same attempt.'}</Text>
+      ? state.complete ? 'See how you did against your friend.' : 'Pick up where you left off.'
+      : 'Couldn’t load your shared run. It’s still saved.'}</Text>
     {state.kind === 'ready' ? <Pressable accessibilityRole="button" onPress={() => router.push('/resume-shared-run')} style={styles.button}>
-      <Text style={styles.action}>{state.complete ? 'View shared result' : 'Continue shared run'}</Text>
+      <Text style={styles.action}>{state.complete ? 'View result' : 'Continue run'}</Text>
     </Pressable> : null}
-    {state.kind === 'error' ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.button}><Text style={styles.action}>Retry shared activity</Text></Pressable> : null}
+    {state.kind === 'error' ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.button}><Text style={styles.action}>Try again</Text></Pressable> : null}
   </View>;
 }
 const styles = themedStyles(StyleSheet.create({

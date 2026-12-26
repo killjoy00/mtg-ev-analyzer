@@ -125,7 +125,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   const [home, growth, game] = await Promise.all([
     direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=49') : null,
     import('./growth.mjs?v=51'),
-    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=63') : null,
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=64') : null,
   ]);
   home?.renderDailyHome(null,'checking');
   const identityReady = growth.installGrowthLayer();
@@ -156,7 +156,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     if(patreonResult==='activate'||growth.hasPatreonActivationIntent()) {
       await growth.renderPatreonActivation({result:patreonResult==='activate'?null:patreonResult,source:patreonResult==='activate'?'welcome_note':'oauth_return'});
     } else {
-      const profiles=await import('./profile-product.mjs?v=37');
+      const profiles=await import('./profile-product.mjs?v=38');
       profiles.installProfileProductLayer();
       (await import('./profile-polish.mjs?v=7')).installProfilePolish();
       await profiles.renderMyProfile();
@@ -172,7 +172,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
     }
   } else if (params.has('profile')) {
     await identityReady;
-    (await import('./profile-product.mjs?v=37')).installProfileProductLayer();
+    (await import('./profile-product.mjs?v=38')).installProfileProductLayer();
   } else {
     await identityReady;
     await refreshPrimaryNav();

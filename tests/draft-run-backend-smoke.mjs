@@ -334,8 +334,15 @@ console.log('Account merge, Daily priority and public profile privacy verified')
 // Ties count people, and old qualifying results still earn milestones beyond the UI's 120 rows.
 const board='qa-'+tag,peers=[];
 for(let i=0;i<9;i++)peers.push(crypto.randomUUID());
-await query('INSERT INTO players(id,display_name) SELECT value::uuid,$2 FROM jsonb_array_elements_text($1::jsonb)',[JSON.stringify(peers),'QA tie '+tag]);
+// Profile finishes rank against leaderboard players: linked accounts that own a name.
+await query("INSERT INTO players(id,display_name,username_owned) SELECT value::uuid,$2||' '||n,true FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY peer(value,n)",[JSON.stringify(peers),'QA tie '+tag]);
+await query(`INSERT INTO neon_auth."user"(id,name,email,"emailVerified") SELECT value::uuid,'Fixture peer','qa-tie-'||value||'@example.invalid',false FROM jsonb_array_elements_text($1::jsonb)`,[JSON.stringify(peers)]);
+await query('INSERT INTO account_links(auth_user_id,player_id) SELECT value::uuid,value::uuid FROM jsonb_array_elements_text($1::jsonb)',[JSON.stringify(peers)]);
 await query("INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json) SELECT p.id::uuid,$2::date-1,$3,'top3',p.score,'B','[]'::jsonb FROM jsonb_to_recordset($1::jsonb)p(id text,score int)",[JSON.stringify([owner.playerId,...peers].map((id,i)=>({id,score:[90,95,95,90,90,90,10,10,10,10][i]}))),gameDateKey(),board]);
+// A guest who outscores everyone never appears on the leaderboard, so they can't move this finish.
+const unrankedGuest=crypto.randomUUID();
+await query('INSERT INTO players(id,display_name) VALUES($1::uuid,$2)',[unrankedGuest,'QA guest '+tag]);
+await query("INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json) VALUES($1::uuid,$2::date-1,$3,'top3',100,'A','[]'::jsonb)",[unrankedGuest,gameDateKey(),board]);
 let p=await call(growth,'/v1/profile/me',undefined,owner.token,200,{headers:authHeaders}),finish=p.daily_history.find(r=>r.set_id===board);
 assert.equal(finish.rank,3);assert.equal(finish.percentile,60);assert.equal(finish.final,true);
 const old=board+'old';

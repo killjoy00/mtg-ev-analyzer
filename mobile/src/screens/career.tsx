@@ -248,7 +248,7 @@ function CareerScreen() {
       <View style={styles.center}>
         {state.status === 'loading' ? <>
           <ActivityIndicator accessibilityLabel="Loading My Pack One" color={themeColor('accentDark')} />
-          <Text style={styles.body}>Loading My Pack One...</Text>
+          <Text style={styles.body}>Loading My Pack One…</Text>
         </> : state.status === 'signed-out' ? <>
           <Text style={styles.eyebrow}>MY PACK ONE</Text>
           <Text style={styles.title}>Welcome to My Pack One.</Text>
@@ -261,7 +261,7 @@ function CareerScreen() {
             <Text style={styles.secondaryButtonText}>Sign in or create an account</Text>
           </Pressable>
         </> : <>
-          <Text style={styles.title}>Couldn&apos;t load My Pack One.</Text>
+          <Text style={styles.title}>Couldn’t load My Pack One.</Text>
           <Text accessibilityRole="alert" style={styles.body}>{state.message}</Text>
           <Pressable accessibilityRole="button" onPress={() => void load(false)} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>Try again</Text>
@@ -294,14 +294,14 @@ function CareerScreen() {
       {firstRun ? (
         <View style={styles.firstRunCard}>
           <Text style={styles.eyebrow}>WELCOME TO MY PACK ONE</Text>
-          <Text style={styles.firstRunTitle}>Start with today&apos;s Daily.</Text>
+          <Text style={styles.firstRunTitle}>Start with today’s Daily.</Text>
           <Text style={styles.firstRunBody}>No scores yet. Play a Daily to get started.</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Play Daily" onPress={() => router.push('/')} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>Play Daily</Text>
           </Pressable>
         </View>
       ) : <ProfileOverview key={mobileSessionIdentity(state.session)} profile={state.profile} part="top" catalogSets={liveSets} />}
-      {refreshing ? <Text style={styles.refreshing}>Refreshing My Pack One...</Text> : null}
+      {refreshing ? <Text style={styles.refreshing}>Refreshing My Pack One…</Text> : null}
       {refreshError ? <Text accessibilityRole="alert" style={styles.error}>{refreshError}</Text> : null}
       {!firstRun ? <Text style={styles.sectionTitle}>Recent games</Text> : null}
     </View>

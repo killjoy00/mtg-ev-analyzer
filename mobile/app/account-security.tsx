@@ -57,7 +57,7 @@ function AccountSecurityScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.center}>
         <ActivityIndicator color={themeColor('accentDark')} />
-        <Text style={styles.body}>Loading sign-in settings...</Text>
+        <Text style={styles.body}>Loading sign-in settings…</Text>
       </View>
     </SafeAreaView>
   );

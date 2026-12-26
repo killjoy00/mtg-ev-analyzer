@@ -21,7 +21,7 @@ const sections: ArticleSection[] = [
       <View style={articleStyles.callout}>
         <Text style={articleStyles.calloutTitle}>Trophy drafter: Card B: 100.</Text>
         <Text style={articleStyles.calloutBody}>Model’s top pick: Card A: 95.</Text>
-        <Text style={articleStyles.calloutBody}>The drafter took Card B, so it gets 100 points. The model rates Card A highest, but because it wasn&apos;t the trophy pick, it gets 95.</Text>
+        <Text style={articleStyles.calloutBody}>The drafter took Card B, so it gets 100 points. The model rates Card A highest, but because it wasn’t the trophy pick, it gets 95.</Text>
       </View>
     ),
   },

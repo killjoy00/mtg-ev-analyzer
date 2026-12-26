@@ -1,3 +1,4 @@
+import { draftRunTitle } from '@/src/dailyShare';
 import { themedStyles, withAppTheme } from '@/src/appearance';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -34,7 +35,7 @@ function sameSession(left:MobileSession,right:MobileSession|null){
 }
 
 function checked(run:DraftRunState,challengeId:string){
-  if(run.day!==null||run.creator_challenge_id!==challengeId)throw new Error('The server returned a different creator challenge.');
+  if(run.day!==null||run.creator_challenge_id!==challengeId)throw new Error('Couldn’t open this challenge. Open the link again.');
   return run;
 }
 
@@ -167,15 +168,16 @@ function CreatorRunGate({identifier}:{identifier:string}){
   if(state.status==='error')return <SafeAreaView style={styles.safe}><View style={styles.page}><Text style={styles.title}>Creator challenge unavailable.</Text><Text accessibilityRole="alert" style={styles.body}>{state.message}</Text><Pressable accessibilityRole="button" onPress={()=>void reload()} style={styles.button}><Text style={styles.buttonText}>Try again</Text></Pressable></View></SafeAreaView>;
 
   const dailyContext=state.info.source_type==='daily'&&state.info.source_day
-    ? `Originally played as the ${new Date(state.info.source_day+'T12:00:00Z').toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})} Daily.`
+    ? `Originally played as the ${new Date(state.info.source_day+'T12:00:00Z').toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})} ${draftRunTitle(state.info.environment)} Daily.`
     : null;
   return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.page}>
     <Text style={styles.eyebrow}>BEAT THE CREATOR</Text>
     <Text style={styles.title}>{state.info.headline||`Can you beat ${state.info.creator_name}?`}</Text>
     <Text style={styles.body}>{state.info.creator_name} scored {state.info.score}/100 on these {state.info.run_length} picks from trophy drafts.</Text>
-    <Text style={styles.body}>You will see the same packs and prior draft context.</Text>
-    {dailyContext?<Text style={styles.body}>{dailyContext} This replay is unranked and does not use your Daily attempt.</Text>:null}
+    <Text style={styles.body}>You’ll see the same packs and earlier picks.</Text>
+    {dailyContext?<Text style={styles.body}>{dailyContext}</Text>:null}
     <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void accept()} style={styles.button}><Text style={styles.buttonText}>{busy?'Starting…':`Play ${state.info.creator_name}’s Run`}</Text></Pressable>
+    <Text style={styles.body}>Playing this won’t use up your Daily attempt or put a score on its leaderboard.</Text>
     {message?<Text accessibilityRole="alert" style={styles.error}>{message}</Text>:null}
     <Pressable accessibilityRole="button" onPress={()=>router.dismissTo('/')}><Text style={styles.link}>Back home</Text></Pressable>
   </ScrollView></SafeAreaView>;

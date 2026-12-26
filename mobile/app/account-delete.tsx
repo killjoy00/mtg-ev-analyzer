@@ -128,7 +128,7 @@ function AccountDeleteScreen() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.center}>
         <ActivityIndicator color={themeColor('accentDark')} />
-        <Text style={styles.body}>Loading deletion options...</Text>
+        <Text style={styles.body}>Loading deletion options…</Text>
       </View>
     </SafeAreaView>
   );

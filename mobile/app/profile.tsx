@@ -78,7 +78,7 @@ function PublicRecordDetails({ profile }: { profile: CareerProfile }) {
           {entry.daily_games != null ? <Text style={styles.meta}>{entry.daily_games} Daily games</Text> : null}
           {readableDate(entry.last_played_at) ? <Text style={styles.meta}>Last played {readableDate(entry.last_played_at)}</Text> : null}
         </View>
-      )) : <Text style={styles.body}>No environment results yet.</Text>}
+      )) : <Text style={styles.body}>No set results yet.</Text>}
       <Pressable accessibilityRole="button" onPress={() => router.push('/sets')} style={styles.button}>
         <Text style={styles.buttonText}>Browse set coverage</Text>
       </Pressable>
@@ -253,7 +253,7 @@ function PublicProfileRecord({ profileKey, pendingAction, pendingReportReason }:
       <View style={styles.center}>
         {state.phase === 'loading' ? <>
           <ActivityIndicator accessibilityLabel="Loading public profile" color={themeColor('accentDark')} />
-          <Text style={styles.body}>Loading player profile...</Text>
+          <Text style={styles.body}>Loading player profile…</Text>
         </> : <>
           <Text style={styles.title}>Profile unavailable</Text>
           <Text accessibilityRole="alert" style={styles.body}>{state.error}</Text>
@@ -269,11 +269,11 @@ function PublicProfileRecord({ profileKey, pendingAction, pendingReportReason }:
     <View style={styles.header}>
       <ProfileOverview profile={state.profile} publicView />
       <PublicRecordDetails profile={state.profile} />
-      {state.refreshing ? <Text style={styles.meta}>Refreshing public profile...</Text> : null}
+      {state.refreshing ? <Text style={styles.meta}>Refreshing public profile…</Text> : null}
       {state.error ? <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text> : null}
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" disabled={sharing || state.refreshing} onPress={() => void share()} style={styles.button}>
-          <Text style={styles.buttonText}>{sharing ? 'Checking profile...' : 'Share public profile'}</Text>
+          <Text style={styles.buttonText}>{sharing ? 'Checking profile…' : 'Share public profile'}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" disabled={state.refreshing} onPress={() => void load()} style={styles.button}>
           <Text style={styles.buttonText}>Refresh profile</Text>
@@ -294,7 +294,7 @@ function PublicProfileRecord({ profileKey, pendingAction, pendingReportReason }:
         </View>
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" disabled={safetyBusy} onPress={()=>void report()} style={styles.button}>
-            <Text style={styles.buttonText}>{safetyBusy?'Working...':'Report profile'}</Text>
+            <Text style={styles.buttonText}>{safetyBusy?'Working…':'Report profile'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={safetyBusy} onPress={()=>void block()} style={styles.button}>
             <Text style={styles.buttonText}>Block profile</Text>

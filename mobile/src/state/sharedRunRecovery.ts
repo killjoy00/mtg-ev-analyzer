@@ -19,20 +19,22 @@ export class SharedRunIdentityChangedError extends Error {
   }
 }
 
-function signedIdentity(session: MobileSession | null) {
-  if (!session?.accountToken || !session.accountUser?.id) return null;
-  const tokenPlayer = session.playerToken.match(/^p1_([a-f0-9-]{36})\./i)?.[1];
-  const subject = session.subjectId ?? tokenPlayer;
-  const account = session.accountUser.id;
-  if (!subject || !tokenPlayer || !UUID.test(subject) || !UUID.test(tokenPlayer) || !UUID.test(account)) return null;
+/** A guest player, or a player with the account that owns it. */
+function playerIdentity(session: MobileSession | null) {
+  const tokenPlayer = session?.playerToken.match(/^p1_([a-f0-9-]{36})\./i)?.[1];
+  const subject = session?.subjectId ?? tokenPlayer;
+  if (!session || !subject || !tokenPlayer || !UUID.test(subject) || !UUID.test(tokenPlayer)) return null;
   if (subject.toLowerCase() !== tokenPlayer.toLowerCase()) return null;
+  if (!session.accountToken) return `${subject.toLowerCase()}:guest`;
+  const account = session.accountUser?.id;
+  if (!account || !UUID.test(account)) return null;
   return `${subject.toLowerCase()}:${account.toLowerCase()}`;
 }
 
 function sameSession(expected: MobileSession, current: MobileSession | null) {
-  const identity = signedIdentity(expected);
+  const identity = playerIdentity(expected);
   return Boolean(identity && current
-    && signedIdentity(current) === identity
+    && playerIdentity(current) === identity
     && current.playerToken === expected.playerToken
     && current.accountToken === expected.accountToken);
 }
@@ -63,12 +65,12 @@ export function createSharedRunRecovery(io: SharedRunRecoveryIO) {
       ...session,
       accountUser: session.accountUser ? { ...session.accountUser } : undefined,
     };
-    const identity = signedIdentity(snapshot);
-    if (!identity) throw new Error('Sign in to play a shared Pack One run.');
+    const identity = playerIdentity(snapshot);
+    if (!identity) throw new Error('Couldn’t open this shared run. Try again.');
     const scope = `${identity}:${shareId}`;
     // Credentials are used only in memory to avoid joining an obsolete request
     // after a sign-out/sign-in or token rotation. They are never persisted here.
-    const operationKey = `${scope}:${snapshot.playerToken}:${snapshot.accountToken}:${allowStart}`;
+    const operationKey = `${scope}:${snapshot.playerToken}:${snapshot.accountToken ?? ''}:${allowStart}`;
     const assertCurrent = async () => {
       if (!sameSession(snapshot, await io.readSession())) throw new SharedRunIdentityChangedError();
     };

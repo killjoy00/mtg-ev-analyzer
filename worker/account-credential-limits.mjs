@@ -42,6 +42,22 @@ export function trustedCredentialNetwork(request,env=process.env) {
   return network;
 }
 
+// Password sign-in happens before an account is known. Key its budget on a
+// keyed digest of the submitted email, whether or not that account exists, so
+// the limit reveals nothing about which emails are registered. Including the
+// network means one person's guesses can't lock the owner out elsewhere.
+export function signinLimitIdentity(request,email,env=process.env) {
+  const secret=String(env.PACK1_RATE_LIMIT_SECRET||'');
+  const normalized=String(email||'').trim().toLowerCase();
+  if(secret.length<32||!normalized)return null;
+  const hex=createHmac('sha256',secret).update('pack1-signin-email:'+normalized).digest('hex');
+  const authUserId=`${hex.slice(0,8)}-${hex.slice(8,12)}-5${hex.slice(13,16)}-8${hex.slice(17,20)}-${hex.slice(20,32)}`;
+  let networkHash='';
+  try{networkHash=trustedCredentialNetwork(request,env);}
+  catch{/* Without a verified network the email alone still bounds guessing. */}
+  return {authUserId,purpose:'current_password',networkHash};
+}
+
 export async function consumeCredentialLimit(query,{
   authUserId,purpose,networkHash='',limit,seconds,
 }={}) {

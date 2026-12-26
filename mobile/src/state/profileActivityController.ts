@@ -64,7 +64,7 @@ export function createProfileActivityController(scope: ActivityScope, io: Profil
     let stored: MobileSession | null;
     try { stored = await io.readSession(); }
     catch {
-      if (current()) clear('error', 'Your account could not be verified. Unlock the device and retry.');
+      if (current()) clear('error', 'Couldn’t confirm your account. Unlock your device and try again.');
       return false;
     }
     if (!current()) return false;
@@ -82,7 +82,7 @@ export function createProfileActivityController(scope: ActivityScope, io: Profil
       let stored: MobileSession | null;
       try { stored = await io.readSession(); }
       catch {
-        if (current()) clear('error', 'Your account could not be verified. Unlock the device and retry.');
+        if (current()) clear('error', 'Couldn’t confirm your account. Unlock your device and try again.');
         return null;
       }
       if (!current()) return null;

@@ -1,3 +1,18 @@
+# December 26, 2026 · Shared runs for guests and the results screen
+
+For the next coordinated Android and iOS release:
+
+- **Friends' shared runs play without an account**, as on the website. The invitation uses the website's copy and lists the players on the run below the button. A guest's run stays under **Your last shared run** on Practice, including after that player signs in.
+- **The results screen follows the website's order and wording**: score, streak cue, standing, share panel, ranking state, next actions, then **Your 8 picks**. The pick rows use the website's phone layout.
+- Set archives, Sets, Insights, Stats and Daily finishes use the website's wording and readable dates.
+
+Native exceptions:
+
+- **Achievements on the results screen show only to signed-in players.** The website also shows them to guests. The app's profile endpoint requires an account.
+- **Share result and Copy result are stacked** instead of side by side, which keeps both labels whole at larger text sizes.
+
+Evidence: mounted-screen tests, plus the production screens rendered in a browser at 390 pixels beside the website with the same fixture data. That render replaces native components with React Native Web, so it is not a device or simulator check. Physical-device testing: not performed (optional per owner policy).
+
 # December 15, 2026 · Staying signed in
 
 Account sessions now renew while used: they end after 60 days without use or 365 days after sign-in. The server renews web and native sessions in place, so installed iOS and Android builds get this without an app release.
@@ -205,7 +220,7 @@ The last signed Android build, Internal Testing **1.0/100925**, was built from `
 | Next highest on a trophy match (#1297) | **Implemented** | Same `revealCardChoices` labels as the web. |
 | Per-card players' picks (#1295) | **Implemented** | `card_pick_pct` from the Daily stats read; cards nobody picked show 0%. |
 | Trophy drafter decklist and 17Lands draft link (0daa5910, #1341) | **Implemented** | `See the trophy drafter’s deck` appears only when the server sends `deckAvailable`. The sheet loads `GET /draft/v1/runs/:id/deck?round=` on open, shows curve, groups, tags, sideboard, source and license, and a canonical 17Lands draft link. Mounted test plus `mobile/tests/trophy-deck.test.mjs` on a real catalog deck. |
-| Report prompt and dialog copy | **Implemented** | `Does something look wrong? Let us know.` on the reveal, with the web reason labels. |
+| Report prompt and dialog copy | **Implemented** | `Does something look wrong? Let me know.` on the reveal, with the web reason labels. |
 | Card zoom closes on any tap; single name (#1435) | **Implemented** | Face toggle and retry keep the viewer open; `mobile/tests/card-face-viewer.test.cjs`. |
 | Result recap thumbnails and trophy pick name (#1432) | **Implemented** | Thumbnails are hidden from screen readers; the row text names both cards. |
 | Dated Daily share text and `/d/` short links (#1412, #1498) | **Implemented** | Text and links mirror `share-cards.mjs` (`mobile/src/dailyShare.ts`, parity-tested). |
@@ -281,7 +296,7 @@ Automated browser evidence for this candidate emits screenshots for compact auth
 | Post-pick comparison | **Implemented** | Trophy pick, your pick and the model's next card with score, support and players' picks; scoring copy, drafter details, trophy decklist, all-cards list, pack review and reopened completed decisions (November 7 update). |
 | Revealed-card TCGplayer links | **Retired in 1.2 draft** | No native per-card affiliate links in expanded score analysis; card zoom, scores, model support and player-pick comparisons remain. |
 | Practice | **Implemented** | Regular/custom/Cube access remains server-capability-authoritative. |
-| Shared practice / friend run | **Implemented** | Explicit invitation acceptance, exact server run continuity, no silent replacement on failed GET, no recipient reroll, creator/result recovery and kill/relaunch. #910 moves local checkpoint discovery from Home to conditional Practice shared activity. |
+| Shared practice / friend run | **Implemented** | Guests can play without an account, as on the website. Explicit invitation acceptance, exact server run continuity, no silent replacement on failed GET, no recipient reroll, creator/result recovery and kill/relaunch. #910 moves local checkpoint discovery from Home to conditional Practice shared activity. |
 | Historical challenge compatibility | **Implemented** | Genuine 12-hex historical challenge links remain distinct from modern 24-hex shared runs. |
 | Leaderboards / seasons | **Implemented** | Today / This week / This season / All time, current season context, three environments and public-profile navigation. |
 | My Pack One / Career | **Implemented** | Current-season standings, snapshot, recent performance, best environments, achievements/showcase, paginated games, Daily history, archive progress, shared activity and record/profile sharing. |

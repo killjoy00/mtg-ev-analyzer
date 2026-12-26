@@ -40,7 +40,7 @@ import {
   shareProfileCard,
   shareResultCard,
 } from './share-cards.mjs?v=1';
-import {bindMyPackOneTabs,currentSeasonMarkup,environmentName,historyModeName,myPackOneMarkup,openMyPackSettings,readableDate,resetMyPackOneTab} from './my-pack-one.mjs?v=23';
+import {bindMyPackOneTabs,currentSeasonMarkup,environmentName,historyModeName,myPackOneMarkup,openMyPackSettings,readableDate,resetMyPackOneTab} from './my-pack-one.mjs?v=24';
 
 export {openMyPackSettings};
 
@@ -644,7 +644,17 @@ async function bindProfile(profile, catalog, { own = false, publicKey = null } =
       const updated = await updateProfile({ showcaseAchievement: id });
       track('achievement_showcase', { achievement: id });
       await renderProfile(updated, { own: true });
-    } catch {button.textContent='Try showcasing again';}
+    } catch(error) {
+      button.textContent='Try showcasing again';
+      const row=button.closest('.my-achievement-actions')||button.parentElement;
+      row.querySelector('[data-showcase-error]')?.remove();
+      const alert=document.createElement('p');
+      alert.className='form-error';
+      alert.dataset.showcaseError='';
+      alert.setAttribute('role','alert');
+      alert.textContent=error?.message||'Couldn’t change your showcase. Try again.';
+      row.append(alert);
+    }
     finally {button.disabled=false;}
   }));
   document.querySelectorAll('[data-share-achievement]').forEach((button) => button.addEventListener('click', async () => {

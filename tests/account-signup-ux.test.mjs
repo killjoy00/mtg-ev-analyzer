@@ -21,7 +21,7 @@ test('email-not-verified provider errors are normalized for both web and mobile 
   assert.match(worker,/providerCode==='EMAIL_NOT_VERIFIED'/);
   assert.match(worker,/status:403,code:'EMAIL_NOT_VERIFIED'/);
   assert.match(worker,/Verify your email to finish creating your account\. Check your inbox or send a new link\./);
-  assert.equal((worker.match(/const data=await passwordSignin\(payload\)/g)||[]).length,2);
+  assert.equal((worker.match(/const data=await passwordSignin\(request,payload\)/g)||[]).length,2);
 });
 
 test('native signup has no name field or name payload and uses username autofill',()=>{

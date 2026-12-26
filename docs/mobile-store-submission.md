@@ -132,7 +132,7 @@ Reviewer path for the native navigation repair (#910):
 4. Complete eight picks, open decision review, then return to Daily or Practice. Results retain the actual attempt.
 5. Open a player from Leaders and return. My Pack One shows the member dashboard, with a welcome/play action for a new account.
 6. Open My Pack One → Account settings for profile, membership, sign-in/security, sign-out and permanent deletion. Help and policies are available from Help or Account settings.
-7. Shared invitations require explicit acceptance. Practice shows Continue shared run / View shared result only for a valid identity-bound checkpoint on this device; it is not a cloud history list.
+7. Shared invitations require explicit acceptance. Guests can play them without an account, as on the website. Practice shows Your last shared run, with Continue run or View result, only for a valid checkpoint belonging to this player on this device; it is not a cloud history list.
 
 **These seven historical reviewer steps apply to iOS 1.0/100505 and Android 1.0/100491**, containing #890/#910/#955/#960. They are not the complete iOS 1.1 navigation instructions. Do not use the October 2 builds (iOS 100415 / Android 100444) to accept this repair.
 
@@ -284,7 +284,7 @@ Account path:
 3. With Elite access, verify Powered Cube and custom-set practice.
 4. Complete a run, open decision review, and return to the existing Practice tab.
 5. Open Leaders → player profile → Back, then My Pack One → Account settings → Back.
-6. Practice offers Continue shared run or View shared result only for a valid checkpoint belonging to this account on this device.
+6. Practice offers Continue run or View result under Your last shared run only for a valid checkpoint belonging to this player on this device. Guests are included.
 7. Verify sign-out from My Pack One → Account settings. Do not delete the shared review account during routine review.
 
 ### Graphics

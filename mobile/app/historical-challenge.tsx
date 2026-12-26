@@ -27,7 +27,7 @@ function HistoricalChallengeScreen() {
         <Text style={styles.eyebrow}>HISTORICAL PACK ONE LINK</Text>
         <Text style={styles.title}>This game mode has been retired.</Text>
         <Text style={styles.body}>
-          Full Pack and Top 3 are no longer available. You can play today&apos;s Daily instead.
+          Full Pack and Top 3 are no longer available. You can play today’s Daily instead.
         </Text>
         {challenge ? (
           <Pressable accessibilityRole="button" onPress={() => void open()} style={styles.primaryButton}>
