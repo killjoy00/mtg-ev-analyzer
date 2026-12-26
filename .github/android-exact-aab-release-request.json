@@ -1,11 +1,11 @@
 {
   "operation": "upload-promote-existing-android-aab",
-  "reason": "Owner authorized Pack One Android 1.0 Production for Flashback leaderboards. Use version code 101505 from signing run 51167808611 and exact-main RC 51163054047. Preserve testers, countries, consent, billing, AdMob and campaign settings. Verify the exact signed bundle in Internal Testing with track readback and emulator checks. No production rollout in this step.",
-  "source_run_id": 51167808611,
-  "source_artifact_id": 17596231630,
-  "source_sha": "6c480314268c9e06e376b97ddb99fbe46d14ee4b",
+  "reason": "Owner authorized Pack One Android 1.0 Production, replacing 101505. Guest shared runs, results screen parity (#2287) and review fixes (#2290). Use version code 101513 from signing run 52015051818 and exact-main RC 52010980381. Preserve testers, countries, consent, billing, AdMob and campaign settings. Verify the exact signed bundle in Internal Testing with track readback and emulator checks. No production rollout in this step.",
+  "source_run_id": 52015051818,
+  "source_artifact_id": 17937984191,
+  "source_sha": "5431d846e70e877cbddede263d069093e8618624",
   "artifact_name": "pack-one-play-signed-aab",
-  "artifact_digest": "sha256:125218509ac548feef22c3f9c5ecf288871cdc3c823214096e5bfdb59d4e5891",
-  "version_code": "101505",
+  "artifact_digest": "sha256:928b73af87d67843a93e1132000ace819f871e42421a36788b5c3a847a39da6a",
+  "version_code": "101513",
   "track": "internal"
 }
