@@ -25,7 +25,7 @@ import {createGooglePlayRuntime} from './google-play-runtime-config.mjs';
 import {handleGooglePlaySubscriptions,runGooglePlayMaintenance} from './google-play-routes.mjs';
 import {accountSession,browserSessionRefresh,clearAccountCookies,clearPlayerCookie,consumeNeonSession,digest,issueAccountSession,requireTrustedOrigin,revokeAccountSession,revokeAllAccountSessions,withAccountCookies,withPlayerCookie,withRefreshedAccountCookies} from './account-session.mjs';
 import {accountRuntimeConfig} from './account-config.mjs';
-import {clearCredentialLimit,consumeCredentialLimit,trustedCredentialNetwork} from './account-credential-limits.mjs';
+import {clearCredentialLimit,consumeCredentialLimit,signinLimitIdentity,trustedCredentialNetwork} from './account-credential-limits.mjs';
 import {consumeDeletionVerification,createDeletionVerification,deletionEmailConfigured,deletionEmailForAuth} from './account-deletion-verification.mjs';
 import {beginDeletion,cleanupPackOne,deletedPlayerTombstone,deletionEnabled,deletionRecoveryKey,finishProviderPhase,maintenanceBatch,markProviderUserEmailVerified,removeProviderUser,stuckDeletion,sweepExpiredVerification,verificationSweepEnabled} from './account-deletion.mjs';
 import {verifyDeletionMaintenanceToken} from './account-deletion-auth.mjs';
@@ -377,6 +377,8 @@ async function liveEnvironmentIds() {
   return new Set(result.rows.map(row => String(row.set_id)));
 }
 
+// Ranks against the same players as the leaderboard and result standing, so
+// hidden or unowned identities never change a finish shown on the profile.
 async function dailyHistoryFor(playerId, today) {
   const result = await query(
     `WITH mine AS (
@@ -391,6 +393,10 @@ async function dailyHistoryFor(playerId, today) {
        SELECT count(*) total,1+count(*) FILTER(WHERE x.score>m.score) rank,
               count(*) FILTER(WHERE x.score>=m.score) through_ties
        FROM scores x WHERE x.challenge_date=m.challenge_date AND x.set_id=m.set_id AND x.mode=m.mode
+         AND (x.player_id=$1::uuid OR EXISTS (
+           SELECT 1 FROM account_links a JOIN players p ON p.id=a.player_id
+           WHERE a.player_id=x.player_id AND p.username_owned=true AND p.public_identity_hidden_at IS NULL
+         ))
      ) b
      ORDER BY m.challenge_date DESC,m.created_at DESC`,
     [playerId],
@@ -754,22 +760,35 @@ function mapEmailSigninError(error) {
   return error;
 }
 
-async function passwordSignin(payload) {
+async function passwordSignin(request,payload) {
+  const email=String(payload.email||'').trim();
+  const limiter=signinLimitIdentity(request,email);
+  if(limiter) {
+    const limit=await consumeCredentialLimit(query,{...limiter,limit:SIGNIN_FAILURE_LIMIT,seconds:PASSWORD_LIMIT_SECONDS});
+    if(limit.limited)throw Object.assign(
+      Error('Too many sign-in attempts. Try again in 15 minutes.'),
+      {status:429,code:'RATE_LIMITED',retryAfter:limit.retryAfter,rateLimitScope:'mobile-account-auth'},
+    );
+  }
+  let data;
   try {
-    return await neonAuth('/sign-in/email',{method:'POST',body:{
-      email:String(payload.email||'').trim(),
+    data=await neonAuth('/sign-in/email',{method:'POST',body:{
+      email,
       password:String(payload.password||''),
       rememberMe:true,
     }});
   } catch(error) {
     throw mapEmailSigninError(error);
   }
+  // Only failed attempts use up the budget.
+  if(limiter)await clearCredentialLimit(query,limiter);
+  return data;
 }
 
 async function handleAccountSignin(request) {
   requireTrustedOrigin(request,ALLOWED_ORIGINS);
   const payload=await readJson(request);
-  const data=await passwordSignin(payload);
+  const data=await passwordSignin(request,payload);
   const established=await establishAccount(data);
   if(!established)throw Object.assign(Error('Sign in did not create an account session.'),{status:502});
   return accountJson(established.auth,established.session);
@@ -836,7 +855,7 @@ async function handleMobileAccountSignin(request) {
   const owner=await player(request,true,{accountTransition:true});
   await consumePlayerLimit(query,owner,'mobile-account-auth',{limit:12,seconds:600});
   const payload=await readJson(request);
-  const data=await passwordSignin(payload);
+  const data=await passwordSignin(request,payload);
   const established=await establishAccount(data);
   return finishMobileAccount(request,established,{
     validateDailyRunId:payload.validateDailyRunId==null?null:String(payload.validateDailyRunId),
@@ -1712,6 +1731,7 @@ async function accountMutationAuth(request,{mobile=false}={}) {
 
 const PASSWORD_FAILURE_LIMIT=8;
 const PASSWORD_NETWORK_LIMIT=5;
+const SIGNIN_FAILURE_LIMIT=10;
 const PASSWORD_LIMIT_SECONDS=15*60;
 
 function credentialThrottle(message,limit) {
@@ -2423,6 +2443,10 @@ async function handleProfileUpdate(request,{mobile=false}={}) {
   const allowedSets = await liveEnvironmentIds();
   const unlocked = new Set(current.achievements.filter((item) => item.unlocked).map((item) => item.id));
 
+  // Only an explicit name save or turning the public profile on claims a name.
+  // Any other save (Showcase, favorite set, going private) leaves the stored
+  // name, its ownership and the terms record exactly as they are.
+  const claimsName=payload.displayName!==undefined||payload.profilePublic===true;
   const displayName = payload.displayName === undefined ? meta.display_name : normalizeName(payload.displayName);
   const profilePublic = typeof payload.profilePublic === 'boolean' ? payload.profilePublic : bool(meta.profile_public);
   const favorite = payload.favoriteSetId === undefined ? meta.favorite_set_id || null : String(payload.favoriteSetId || '').trim().toLowerCase() || null;
@@ -2433,15 +2457,15 @@ async function handleProfileUpdate(request,{mobile=false}={}) {
   // Saving a leaderboard name or public profile happens next to the Public
   // Identity rules notice, so the save itself records acceptance; there is no
   // separate checkbox and acceptance never gates ranking.
-  const recordsAcceptance=!hidden&&(acceptsTerms||wantsOwned||profilePublic)&&!publicIdentityTermsCurrent(meta);
+  const recordsAcceptance=!hidden&&(acceptsTerms||claimsName&&(wantsOwned||profilePublic))&&!publicIdentityTermsCurrent(meta);
 
   if (payload.favoriteSetId !== undefined && favorite && !allowedSets.has(favorite)) throw Object.assign(new Error('Choose a playable environment.'), { status: 400 });
   if (showcase && !unlocked.has(showcase)) throw Object.assign(new Error('Showcase an achievement you have unlocked.'), { status: 400 });
   if(hidden&&(payload.displayName!==undefined||payload.profilePublic===true||acceptsTerms)) {
     throw Object.assign(new Error('This display name is unavailable. Contact Pack One support if you believe this is a mistake.'),{status:403,code:'PUBLIC_IDENTITY_MODERATED'});
   }
-  if(profilePublic&&!wantsOwned)throw Object.assign(new Error('Choose a display name before publishing a profile.'),{status:400});
-  if(wantsOwned)assertPublicDisplayNameAllowed(displayName);
+  if(claimsName&&profilePublic&&!wantsOwned)throw Object.assign(new Error('Choose a display name before publishing a profile.'),{status:400});
+  if(claimsName&&wantsOwned)assertPublicDisplayNameAllowed(displayName);
 
   try {
     await query(
@@ -2449,8 +2473,9 @@ async function handleProfileUpdate(request,{mobile=false}={}) {
          SELECT profile_public,display_name FROM players WHERE id=$1::uuid FOR UPDATE
        ), changed AS (
          UPDATE players
-         SET display_name=$2,profile_public=$3::boolean,favorite_set_id=$4,showcase_achievement=$5,
-             username_owned=$6::boolean,
+         SET display_name=CASE WHEN $9::boolean THEN $2 ELSE players.display_name END,
+             profile_public=$3::boolean,favorite_set_id=$4,showcase_achievement=$5,
+             username_owned=CASE WHEN $9::boolean THEN $6::boolean ELSE players.username_owned END,
              public_identity_terms_version=CASE WHEN $7::boolean THEN $8 ELSE public_identity_terms_version END,
              public_identity_terms_accepted_at=CASE WHEN $7::boolean THEN now() ELSE public_identity_terms_accepted_at END,
              updated_at=now()
@@ -2459,12 +2484,12 @@ async function handleProfileUpdate(request,{mobile=false}={}) {
        ), events(event_name) AS (
          SELECT 'public_profile_enabled' FROM changed WHERE NOT was_public AND $3::boolean
          UNION ALL
-         SELECT 'leaderboard_name_changed' FROM changed WHERE old_display_name IS DISTINCT FROM $2
+         SELECT 'leaderboard_name_changed' FROM changed WHERE $9::boolean AND old_display_name IS DISTINCT FROM $2
          UNION ALL
          SELECT 'public_identity_terms_accepted' FROM changed WHERE $7::boolean
        )
        INSERT INTO analytics_events(player_id,event_name) SELECT $1::uuid,event_name FROM events`,
-      [id,displayName,profilePublic,favorite,showcase,wantsOwned&&!hidden,recordsAcceptance,PUBLIC_IDENTITY_TERMS_VERSION],
+      [id,displayName,profilePublic,favorite,showcase,wantsOwned&&!hidden,recordsAcceptance,PUBLIC_IDENTITY_TERMS_VERSION,claimsName],
     );
   } catch (error) {
     rethrowUsernameConflict(error);

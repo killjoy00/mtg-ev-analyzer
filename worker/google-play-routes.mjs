@@ -32,8 +32,8 @@ export async function googlePlayMobileStatus(query,identity,runtime){
   if(!UUID.test(auth?.user_id||'')||!UUID.test(owner||''))throw unavailable();
   const checked=()=>({account_user_id:auth.user_id,player_id:owner,checked_at:new Date().toISOString()});
   if(!runtime.ready)return {...product,...checked(),configured:false,checkout_allowed:false,account_binding:null,
-    subscription:empty(),account_capabilities:await accountCapabilities(auth,query)};
-  const caps=await accountCapabilities(auth,query),binding=await issueGooglePlayAccountRef(query,auth.user_id);
+    subscription:empty(),account_capabilities:await accountCapabilities({auth_user_id:auth.user_id},query)};
+  const caps=await accountCapabilities({auth_user_id:auth.user_id},query),binding=await issueGooglePlayAccountRef(query,auth.user_id);
   const result=await query("SELECT status,expires_at,acknowledged,auto_renew_enabled,recovery_binding_pending, "+
     "(status IN ('active','grace_period','canceled') AND expires_at>now() AND review_code IS NULL) AS eligible "+
     "FROM google_play_subscription_entitlements WHERE auth_user_id=$1::uuid AND environment='Production' AND superseded_by IS NULL "+

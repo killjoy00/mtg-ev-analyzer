@@ -8,6 +8,7 @@ process.env.DATABASE_URL=fs.readFileSync(process.argv[2],'utf8').trim();
 
 const {default:growth,query}=await import('../worker/growth-function.js');
 const {default:draftRun}=await import('../worker/draft-run-function.mjs');
+const {DRAFT_RUN_CORPUS_VERSION}=await import('../draft-run.mjs');
 const {beginAdminDeletion}=await import('../worker/account-deletion.mjs');
 const {PUBLIC_IDENTITY_TERMS_VERSION}=await import('../worker/public-identity-safety.mjs');
 const {creatorChallengeById}=await import('../worker/creator-challenges.mjs');
@@ -274,6 +275,14 @@ try {
   assert.equal(published.player.public_identity_terms_current,true);
   assert.equal((await query('SELECT public_identity_terms_version FROM players WHERE id=$1::uuid',[target.playerId])).rows[0].public_identity_terms_version,PUBLIC_IDENTITY_TERMS_VERSION);
 
+  // A finished run the target shared, and a friend's saved result against it.
+  const shareId=crypto.randomUUID().replaceAll('-','').slice(0,24),sharedRun=crypto.randomUUID();
+  await query(`INSERT INTO draft_run_sessions(id,player_id,seed,corpus_version,scoring_version,puzzle_ids,seen_sources)
+    VALUES($1::uuid,$2::uuid,$3,'qa','qa','["1","2","3","4","5","6","7","8"]'::jsonb,'[]'::jsonb)`,[sharedRun,target.playerId,'qa-pi-'+tag]);
+  await query("INSERT INTO draft_run_shares(id,session_id,display_name,score,puzzle_ids) VALUES($1,$2::uuid,$3,70,'[]'::jsonb)",[shareId,sharedRun,targetName]);
+  await query(`INSERT INTO game_results(player_id,set_id,mode,score,grade,challenge_id,opponent_name,opponent_score,outcome,client_result_id)
+    VALUES($1::uuid,'mixed','draft_run',80,'B',$2,$3,70,'win',$4)`,[reporter.playerId,shareId,targetName,'qa-pi-'+tag]);
+
   const authNameBefore=(await query('SELECT name FROM neon_auth."user" WHERE id=$1::uuid',[target.authId])).rows[0].name;
   const termsBefore=(await query(
     'SELECT public_identity_terms_version,public_identity_terms_accepted_at,profile_public FROM players WHERE id=$1::uuid',
@@ -331,6 +340,10 @@ try {
   }));
   assert.equal(draftRename.status,405,'draft-run no longer accepts admin renames that would skip the account notice');
   targetName=renamedName;
+  assert.equal((await query('SELECT display_name FROM draft_run_shares WHERE id=$1',[shareId])).rows[0].display_name,renamedName,
+    'an admin rename replaces the old name on links the player already shared');
+  assert.equal((await query('SELECT opponent_name FROM game_results WHERE challenge_id=$1',[shareId])).rows[0].opponent_name,renamedName,
+    'an admin rename replaces the old name in friends’ saved results');
   const renameRow=(await query(
     'SELECT display_name,username_owned,profile_public,public_identity_terms_version,public_identity_terms_accepted_at FROM players WHERE id=$1::uuid',
     [target.playerId],
@@ -486,6 +499,23 @@ try {
     [reporter.playerId,target.playerId],
   )).rows[0].n),1);
   await callGrowth(`/v1/profile/${key}`,{playerToken:reporter.token,accountToken:reporter.accountToken,status:404});
+  // The blocked player keeps their place: blocking hides a row, it doesn't
+  // promote the viewer.
+  const {draftRunLeaderboardRows}=await import('../worker/draft-run-season.mjs');
+  const boardDay='2020-02-03';
+  for(const [playerId,score] of [[target.playerId,90],[reporter.playerId,70],[hideRaceTarget.playerId,99]])
+    await query(`INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json,details_json)
+      VALUES($1::uuid,$2::date,'mixed','draft_run',$3::int,'B','[]'::jsonb,$4::jsonb)`,
+    [playerId,boardDay,score,JSON.stringify({corpus_version:DRAFT_RUN_CORPUS_VERSION})]);
+  const board=viewer=>draftRunLeaderboardRows(query,{start:boardDay,end:boardDay,environment:'mixed',blockedByPlayerId:viewer});
+  assert.deepEqual((await board(null)).map(row=>[row.display_name,Number(row.rank)]),[[targetName,1],[reporterName,2]]);
+  assert.deepEqual((await board(reporter.playerId)).map(row=>[row.display_name,Number(row.rank)]),[[reporterName,2]]);
+  // Profile finishes use the leaderboard's population, so the moderated
+  // identity's 99 doesn't count.
+  const own=await callGrowth('/v1/profile/me',{playerToken:reporter.token,accountToken:reporter.accountToken});
+  const finish=own.daily_history.find(row=>row.date===boardDay);
+  assert.deepEqual([finish.rank,finish.total],[2,2],'profile finish matches the leaderboard');
+  await query('DELETE FROM scores WHERE challenge_date=$1::date AND player_id IN ($2::uuid,$3::uuid,$4::uuid)',[boardDay,target.playerId,reporter.playerId,hideRaceTarget.playerId]);
   const unauthenticatedView=await callGrowth(`/v1/profile/${key}`,{playerToken:reporter.token});
   assert.equal(unauthenticatedView.player.display_name,targetName,'a bare claimed token must not identify an authenticated viewer');
   const anonymousView=await callGrowth(`/v1/profile/${key}`);
@@ -593,6 +623,16 @@ try {
   const relinkedRow=(await query('SELECT username_owned FROM players WHERE id=$1::uuid',[target.playerId])).rows[0];
   assert.equal(relinkedRow.username_owned===true||relinkedRow.username_owned==='t',false);
 
+  // Saves that don't mention the name leave a restored identity alone, even
+  // when someone else has since taken that name.
+  await query('UPDATE players SET display_name=$2 WHERE id=$1::uuid',[target.playerId,reporterName]);
+  const partial=await callGrowth('/v1/profile',{
+    method:'PATCH',playerToken:target.token,accountToken:target.accountToken,body:{showcaseAchievement:'',profilePublic:false},
+  });
+  assert.equal(partial.player.username_owned,false,'an unrelated save does not claim the stored name');
+  assert.equal(partial.player.profile_public,false);
+  await query('UPDATE players SET display_name=$2 WHERE id=$1::uuid',[target.playerId,targetName]);
+
   const republished=await callGrowth('/v1/profile',{
     method:'PATCH',playerToken:target.token,accountToken:target.accountToken,
     body:{displayName:targetName,profilePublic:true},
@@ -606,6 +646,9 @@ try {
   // The backend gate uses a disposable branch, but leave fixtures tidy so this
   // test is safe to rerun within the same branch.
   await query('DELETE FROM account_deletion_operations WHERE auth_user_id=$1::uuid',[deletionRaceTarget.authId]).catch(()=>{});
+  await query('DELETE FROM game_results WHERE client_result_id=$1',['qa-pi-'+tag]).catch(()=>{});
+  await query('DELETE FROM draft_run_shares WHERE session_id IN (SELECT id FROM draft_run_sessions WHERE seed=$1)',['qa-pi-'+tag]).catch(()=>{});
+  await query('DELETE FROM draft_run_sessions WHERE seed=$1',['qa-pi-'+tag]).catch(()=>{});
   await query('DELETE FROM pack1_admins WHERE auth_user_id=$1::uuid',[adminId]).catch(()=>{});
   await query('DELETE FROM neon_auth.session WHERE token IN ($1,$2,$3,$4,$5)',[
     reporter.accountToken,target.accountToken,hideRaceTarget.accountToken,deletionRaceTarget.accountToken,adminToken,

@@ -1,6 +1,9 @@
 export const PAID_CAPABILITIES = new Set(['unlimited_cube_practice','custom_corpus']);
 export async function accountCapabilities(account,query) {
   if(!account)return [];
+  // Session objects carry `user_id`. Passing one here would quietly report a
+  // paying member as free, so refuse it instead.
+  if(!account.auth_user_id)throw Error('Account capabilities need an auth_user_id.');
   const result=await query(`SELECT DISTINCT capability FROM entitlement_grants WHERE auth_user_id=$1::uuid
     AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`,[account.auth_user_id]);
   return ['account','unlimited_regular_practice',...result.rows.map(r=>r.capability).filter(c=>PAID_CAPABILITIES.has(c)).sort()];

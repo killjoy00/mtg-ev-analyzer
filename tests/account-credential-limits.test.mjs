@@ -2,7 +2,7 @@ import {assertSecurePlan} from './support/release-plan.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {consumeCredentialLimit,clearCredentialLimit,credentialNetworkProof,trustedCredentialNetwork} from '../worker/account-credential-limits.mjs';
+import {consumeCredentialLimit,clearCredentialLimit,credentialNetworkProof,signinLimitIdentity,trustedCredentialNetwork} from '../worker/account-credential-limits.mjs';
 
 const USER='11111111-1111-4111-8111-111111111111';
 const NETWORK='a'.repeat(64);
@@ -68,6 +68,24 @@ test('spoofable client network headers and forged internal digests cannot select
     'x-pack1-network-proof':proof,
   }});
   assert.throws(()=>trustedCredentialNetwork(forged,{PACK1_RATE_LIMIT_SECRET:secret}),error=>error.status===503);
+});
+
+test('password sign-in is limited per email and network without storing either',async()=>{
+  const secret='c'.repeat(64),env={PACK1_RATE_LIMIT_SECRET:secret};
+  const from=network=>new Request('https://origin.test/v1/account/signin',{headers:{
+    'x-pack1-network-id':network,'x-pack1-network-proof':credentialNetworkProof(network,secret),
+  }});
+  const first=signinLimitIdentity(from(NETWORK),'Player@Example.test',env);
+  assert.deepEqual(signinLimitIdentity(from(NETWORK),' player@example.test ',env),first,'case and spacing share one budget');
+  assert.notEqual(signinLimitIdentity(from(NETWORK),'other@example.test',env).authUserId,first.authUserId);
+  assert.notEqual(signinLimitIdentity(from('b'.repeat(64)),'player@example.test',env).networkHash,first.networkHash,
+    'guesses from one network never lock the owner out on another');
+  assert.doesNotMatch(JSON.stringify(first),/player|example|@/i);
+  // Still limited per email when the network can't be verified.
+  assert.deepEqual(signinLimitIdentity(new Request('https://origin.test/'),'player@example.test',env),{...first,networkHash:''});
+  // The derived identity is accepted by the shared limiter table.
+  const {query}=fakeQuery(11);
+  assert.equal((await consumeCredentialLimit(query,{...first,limit:10,seconds:900})).limited,true);
 });
 
 test('account deletion limiter purposes are accepted and remain UUID/network scoped',async()=>{

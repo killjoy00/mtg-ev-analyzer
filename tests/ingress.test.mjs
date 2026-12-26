@@ -18,6 +18,15 @@ const env={MODE:'preview',NEON_BRANCH_ID:'br-isolated-preview',ORIGIN_SECRET:key
   NETWORK_QUOTA:{idFromName(name){assert.match(name,/^[a-f0-9]{64}$/);return name;},get(){return {fetch:async()=>new Response(null,{status:204})};}}};
 const req=(path='/growth/v1/session',options={})=>new Request('https://api-preview.packone.pro'+path,{method:'POST',body:'{}',...options,headers:{'content-type':'application/json','x-pack1-preview-key':env.PREVIEW_KEY,'cf-connecting-ip':'192.0.2.1',...options.headers}});
 
+test('a malformed player cookie is ignored instead of failing every request',async()=>{
+  const seen=[];
+  for(const path of ['/growth/v1/player/session','/draft/v1/runs']) {
+    const result=await gateway(req(path,{headers:{cookie:'__Host-pack1_player=%E0%A4%A'}}),env,async url=>{seen.push(String(url));return Response.json({ok:true});});
+    assert.equal(result.status,200,path);
+  }
+  // An unreadable cookie is not a returning player.
+  assert.ok(!seen[0].includes('player-session-refresh'));
+});
 test('preview retains successes and production retains rare slow events with truthful weights',()=>{
   assert.equal(gatewaySampleRate('preview',200),1);
   assert.equal(gatewaySampleRate('preview',503),1);
