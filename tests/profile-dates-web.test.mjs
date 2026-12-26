@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {myPackOneMarkup,readableDate} from '../my-pack-one.mjs';
+import {myPackOneMarkup,readableDate,readableDay} from '../my-pack-one.mjs';
 
 // Profile dates are ISO instants from the API. Anything else (raw PostgreSQL
 // text, garbage) is omitted rather than shown as storage text or "Invalid Date".
@@ -25,4 +25,18 @@ test('My Pack One recent scores, recent games and full history omit unparseable 
   assert.match(markup,/>Sep 26</);
   assert.doesNotMatch(markup,/Invalid Date|not a date|2026-09-2\d|T15:00/);
   assert.equal((markup.match(/data-history-cursor=/g)||[]).length,3,'rows with unparseable dates stay listed');
+});
+
+test('Daily finishes show readable calendar dates, never stored text',()=>{
+  const day=(value,year)=>new Date(value+'T12:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',...(year?{year:'numeric'}:{}),timeZone:'UTC'});
+  assert.equal(readableDay('2026-09-14'),day('2026-09-14',true));
+  assert.equal(readableDay('2026-09-14',{year:false}),day('2026-09-14',false));
+  for(const bad of [null,undefined,'','2026-02-30','2026-09-14T00:00:00Z','not a date'])assert.equal(readableDay(bad),'',String(bad));
+  const markup=myPackOneMarkup({
+    player:{display_name:'Player',claimed:true},achievements:[],by_set:[],recent:[],trend:[],
+    daily_history:[{date:'2026-09-14',set_id:'mixed',mode:'draft_run',score:80,rank:2,total:10,percentile:20,final:true}],
+    summary:{games:1,average_score:80,best_score:80,current_streak:1},
+  },{sets:[]},{settingsMarkup:''});
+  assert.match(markup,/Sep 14/);
+  assert.doesNotMatch(markup,/>2026-09-14</);
 });

@@ -73,7 +73,7 @@ export function renderDailyHome(profile = null, state = 'ready') {
   document.querySelector('[data-home-account]')?.addEventListener('click', async () => (await import('./growth.mjs?v=51')).renderAccount());
   document.querySelector('[data-home-username]')?.addEventListener('click', async () => {
     if(!profile?.player?.claimed){await (await import('./growth.mjs?v=51')).renderAccount({notice:'Choose a display name to join Daily leaderboards.'});return;}
-    const profiles=await import('./profile-product.mjs?v=37');
+    const profiles=await import('./profile-product.mjs?v=38');
     await profiles.renderMyProfile();
     profiles.openMyPackSettings('profile',{focus:false});
     document.querySelector('#profile-account input[name="displayName"]')?.focus();
