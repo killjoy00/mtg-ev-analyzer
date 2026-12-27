@@ -118,7 +118,8 @@ async function videoMetrics(fetcher,token,since,until) {
   }
 }
 // A checkpoint the video is too short to reach is left out. One YouTube has not
-// reported, or that cannot be placed without a duration, is null.
+// reported, or that cannot be placed without a duration, is null. YouTube returns
+// no rows at all for some videos, which is a normal answer and not a failure.
 async function retention(fetcher,token,id,duration,since,until) {
   const url=new URL(ANALYTICS_API);
   for(const [k,v] of Object.entries({ids:'channel==MINE',startDate:since,endDate:until,metrics:'audienceWatchRatio',
@@ -131,6 +132,17 @@ async function retention(fetcher,token,id,duration,since,until) {
     const point=at===null?null:rows.filter(r=>Number(r[0])<=at+1e-9).at(-1);
     return [label,point?Math.round(1000*Number(point[1]))/10:null];
   }));
+}
+
+// Say whether YouTube had nothing to report or the request itself failed, so a
+// broken request never looks like a Short that is short on views.
+async function retentionResult(...args) {
+  try {
+    const points=await retention(...args);
+    return {retention:points,retention_status:points?'available':'not_reported',retention_http_status:null};
+  } catch(error) {
+    return {retention:null,retention_status:'failed',retention_http_status:Number.isInteger(error?.status)?error.status:null};
+  }
 }
 
 export async function youtubeReport({env=process.env,fetcher=fetch,now=new Date(),useCache=true}={}) {
@@ -159,7 +171,8 @@ export async function youtubeReport({env=process.env,fetcher=fetch,now=new Date(
         engaged_views:nonnegativeCount(m.engagedViews),average_view_seconds:m.averageViewDuration??null,
         average_view_pct:m.averageViewPercentage??null,likes:nonnegativeCount(m.likes),
         shares:nonnegativeCount(m.shares),subscribers_gained:nonnegativeCount(m.subscribersGained),
-        retention:metrics.has(video.id)?await retention(fetcher,token,video.id,s.duration_seconds??null,since,until).catch(()=>null):null};
+        ...(metrics.has(video.id)?await retentionResult(fetcher,token,video.id,s.duration_seconds??null,since,until):
+          {retention:null,retention_status:null,retention_http_status:null})};
     }));
     videos.push(...batch);
   }

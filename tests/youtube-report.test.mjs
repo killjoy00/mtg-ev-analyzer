@@ -12,7 +12,7 @@ const uploads=[
  {id:'legacyCCCCC',title:'3-Way MTG Draft Split: X vs Y vs Z | Pack One #Shorts',at:'2026-10-25T15:00:00Z'},
  {id:'ancientDDDD',title:'Which Would You Draft? Old #Shorts',at:'2026-08-01T15:00:00Z'},
 ];
-function google({fullMetrics=true,durations=true,failToken=false,failStats=false,failAnalytics=false}={}) {
+function google({fullMetrics=true,durations=true,failToken=false,failStats=false,failAnalytics=false,retention='rows'}={}) {
  const calls=[];
  const fetcher=async(url,options={})=>{
   const u=new URL(url);calls.push(u.pathname+(u.searchParams.get('metrics')?'?'+u.searchParams.get('metrics'):''));
@@ -52,6 +52,8 @@ function google({fullMetrics=true,durations=true,failToken=false,failStats=false
   }
   if(u.pathname==='/v2/reports'&&u.searchParams.get('dimensions')==='elapsedVideoTimeRatio') {
    assert.match(u.searchParams.get('filters'),/^video==(debateAAAAA|genericBBBB)$/,'retention is one video per request');
+   if(typeof retention==='number')return json({error:'private details'},retention);
+   if(retention==='empty')return json({columnHeaders:[]}); // YouTube leaves rows out when it has none.
    return json({rows:Array.from({length:100},(_,i)=>[(i+1)/100,1-(i+1)/200])});
   }
   throw Error('unexpected '+u.href);
@@ -112,6 +114,18 @@ test('every auto-generated Short gets retention, whatever its title',async()=>{
    assert.equal(report.videos[0].retention['3s'],92.5,title);
   }
  }finally{uploads[0].title=original;}
+});
+
+test('a failed retention request is never mistaken for a Short YouTube has no data on',async()=>{
+ const load=async retention=>(await youtubeReport({env,fetcher:google({retention}).fetcher,now,useCache:false})).videos;
+ const states=videos=>videos.map(v=>[v.retention_status,v.retention_http_status]);
+ assert.deepEqual(states(await load('rows')),[['available',null],['available',null],[null,null]]);
+ const empty=await load('empty'),failed=await load(403);
+ assert.deepEqual(states(empty),[['not_reported',null],['not_reported',null],[null,null]]);
+ assert.deepEqual(states(failed),[['failed',403],['failed',403],[null,null]]);
+ for(const v of [...empty,...failed])assert.equal(v.retention,null);
+ assert.equal(failed[0].views,1000,'other results stay available');
+ assert.doesNotMatch(JSON.stringify(failed),/private details/);
 });
 
 test('a missing duration leaves timed checkpoints unavailable instead of guessing',async()=>{

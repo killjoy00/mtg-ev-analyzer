@@ -40,6 +40,16 @@ test('YouTube detail keeps format, view seconds, retention checkpoints, shares a
  for(const term of ['Debate Short','13s','92.5%','77.5%','62.5%','Subscribers gained','Shares','3','Full YouTube report','2026-11-22','Lifetime views','Analytics views','not a real-time today count'])
   assert.ok(markup.includes(term),term);
 });
+test('YouTube detail separates Shorts with no retention data from failed requests',()=>{
+ const show=(...videos)=>youtubeReportMarkup({configured:true,retention_points:['3s','end'],videos});
+ const quiet=show({title:'Few views',views:4,retention:null,retention_status:'not_reported'});
+ assert.match(quiet,/<td>Not reported<\/td><td>Not reported<\/td>/);
+ assert.doesNotMatch(quiet,/role="alert"/);
+ const broken=show({title:'A',retention:null,retention_status:'failed',retention_http_status:403},{title:'B',retention:null,retention_status:'failed',retention_http_status:null});
+ assert.match(broken,/<td>Request failed<\/td>/);
+ assert.match(broken,/role="alert">Couldn’t load “still watching” data for 2 Shorts \(YouTube error 403\)\./);
+});
+
 test('YouTube fallback does not invent engaged views or missing retention',()=>{
  const markup=youtubeReportMarkup({configured:true,engaged_views_available:false,retention_points:['3s'],
   videos:[{title:'Short <script>',format:'daily_generic',views:7,engaged_views:null,average_view_seconds:null,retention:null}]});

@@ -118,11 +118,16 @@ test('protected provider verification returns only sanitized status, not private
  const {verifySocialReporting}=await import('../scripts/verify-social-reporting.mjs');
  const configured={PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'fixture',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'fixture',PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'fixture',PACKONE_BLUESKY_REPORT_HANDLE:'fixture.bsky.social'};
  const data=await verifySocialReporting({env:configured,now,
-  shortReport:async()=>({statistics_available:true,analytics_available:true,latest_channel_day_available:true,videos:[{id:'private-id',title:'private title',lifetime_views:1234}]}),
+  shortReport:async()=>({statistics_available:true,analytics_available:true,latest_channel_day_available:true,videos:[{id:'private-id',title:'private title',lifetime_views:1234,retention:null,retention_status:'not_reported'}]}),
   inventoryReport:async()=>[{channel:'youtube',status:'available',metrics:{views:1234}},{channel:'bluesky',status:'unavailable',error:'private provider response'}]
  });
- assert.deepEqual(data,{youtube_video_statistics:'available',youtube_analytics:'available',youtube_channel_day:'available',youtube_public_evidence:'available',bluesky_public_evidence:'unavailable'});
+ assert.deepEqual(data,{youtube_video_statistics:'available',youtube_analytics:'available',youtube_retention:'not_reported',youtube_channel_day:'available',youtube_public_evidence:'available',bluesky_public_evidence:'unavailable'});
  assert.doesNotMatch(JSON.stringify(data),/1234|private|fixture/);
+ const retention=async(...states)=>(await verifySocialReporting({env:configured,now,inventoryReport:async()=>[],
+  shortReport:async()=>({analytics_available:true,videos:states.map(retention_status=>({retention_status}))})})).youtube_retention;
+ assert.equal(await retention('failed','available',null),'available');
+ assert.equal(await retention('failed','not_reported'),'unavailable');
+ assert.equal(await retention('not_reported',null),'not_reported');
  const off=await verifySocialReporting({env:{},now,shortReport:()=>{throw Error('unexpected')},inventoryReport:()=>{throw Error('unexpected')}});
  assert.ok(Object.values(off).every(v=>v==='not_configured'));
 });

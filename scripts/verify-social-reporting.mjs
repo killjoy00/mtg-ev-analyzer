@@ -11,6 +11,7 @@ export async function verifySocialReporting({env=process.env,now=new Date(),fetc
  const bounded=(url,init={})=>fetcher(url,{...init,signal:AbortSignal.any([deadline,...(init.signal?[init.signal]:[])])});
  const configured=youtubeReportConfigured(env),bluesky=Boolean(env.PACKONE_BLUESKY_REPORT_HANDLE);
  const status={youtube_video_statistics:configured?'unavailable':'not_configured',youtube_analytics:configured?'unavailable':'not_configured',
+  youtube_retention:configured?'unavailable':'not_configured',
   youtube_channel_day:configured?'unavailable':'not_configured',youtube_public_evidence:configured?'unavailable':'not_configured',
   bluesky_public_evidence:bluesky?'unavailable':'not_configured'};
  const to=gameDateKey(now),from=new Date(Date.parse(to+'T12:00:00Z')-29*86400000).toISOString().slice(0,10);
@@ -22,6 +23,10 @@ export async function verifySocialReporting({env=process.env,now=new Date(),fetc
   const d=shorts.value;
   if(d.statistics_available===true&&Array.isArray(d.videos)&&(!d.videos.length||d.videos.some(v=>v.lifetime_views!=null)))status.youtube_video_statistics='available';
   if(d.analytics_available===true)status.youtube_analytics='available';
+  // not_reported means every request worked and YouTube had no retention to give.
+  const kept=new Set((Array.isArray(d.videos)?d.videos:[]).map(v=>v.retention_status));
+  if(kept.has('available'))status.youtube_retention='available';
+  else if(d.analytics_available===true&&!kept.has('failed'))status.youtube_retention='not_reported';
   if(d.latest_channel_day_available===true)status.youtube_channel_day='available';
  }
  if(inventory.status==='fulfilled'&&Array.isArray(inventory.value)){
@@ -34,7 +39,7 @@ export async function verifySocialReporting({env=process.env,now=new Date(),fetc
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
  verifySocialReporting().then(status=>{
-  // Only fixed keys and three allowlisted statuses are printed publicly.
+  // Only fixed keys and four allowlisted statuses are printed publicly.
   console.log(JSON.stringify({event:'social_reporting_provider_verification',...status}));
   if(Object.values(status).includes('unavailable'))console.warn('::warning::Configured optional social reporting source unavailable; Admin integration acceptance remains incomplete. No provider response details logged.');
  }).catch(()=>{console.warn('::warning::Optional social reporting verification unavailable. No provider response details logged.');});
