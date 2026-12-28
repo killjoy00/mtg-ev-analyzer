@@ -5,15 +5,18 @@ import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { assertNarrationText, planShort, CASTER_VOICE, HOST_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
+import { PICK_SCRIPT, PICK_START, planPick } from './pick.mjs';
 import { socialCreditFor } from '../social-sponsor-delivery.mjs';
 
 const run = promisify(execFile);
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const fingerprint = (object) => digest(JSON.stringify(object));
 export const firstSlot = '2026-12-14';
-export function liveShort(f, oracle, day, voice = KOKORO_VOICE) {
+export function liveShort(f, oracle, day, voice = KOKORO_VOICE, script) {
   if (day < firstSlot || f.publication_day !== day) throw Error('Invalid narrated publication day');
-  const short = planShort(f, oracle, day, { voice });
+  if (script !== undefined && (script !== PICK_SCRIPT || voice !== HOST_VOICE || day < PICK_START))
+    throw Error('Unknown narration script for voice or day');
+  const short = script === PICK_SCRIPT ? planPick(f, oracle, day) : planShort(f, oracle, day, { voice });
   const label = short.set + ' · P1P' + short.pick;
   const title = short.title + ' | ' + label + ' #Shorts';
   const description = [
@@ -35,7 +38,9 @@ export function liveShort(f, oracle, day, voice = KOKORO_VOICE) {
 function clipsFor(short) {
   return short.scenes.flatMap((scene) =>
     scene.clips.map((c) => {
-      assertNarrationText(c.speech);
+      if (short.script === PICK_SCRIPT && scene.kind === 'choose') {
+        if (c.speech !== null) throw Error('Countdown must be silent');
+      } else assertNarrationText(c.speech);
       return {
         kind: scene.kind,
         letter: scene.letter ?? null,
@@ -55,7 +60,11 @@ export function verifyTimeline(short, timeline) {
       !Number.isSafeInteger(cue.end) ||
       cue.end <= frame ||
       Object.entries(clips[i]).some(([k, v]) => cue[k] !== v) ||
-      (cue.kind === 'choose' && cue.end - frame < 90)
+      (cue.kind === 'choose' && cue.end - frame < 90) ||
+      (short.script === PICK_SCRIPT && (
+        (cue.kind === 'prior' && cue.end - frame < 66) ||
+        (cue.kind === 'choose' && cue.end - frame !== 90)
+      ))
     )
       throw Error('Narration does not match frozen script');
     frame = cue.end;

@@ -2,6 +2,14 @@
 
 The daily motion job selects V2 for new publication slots beginning December 14, 2026 Pacific. It freezes the narrated script and YouTube metadata with the existing closed Daily, before reading any sponsor data. Bluesky retains its original image, question and delayed reply. The local preview command cannot upload.
 
+## Daily pick with Michael
+
+Starting December 28, 2026 Pacific, new Michael editions use `pick-v1`. The scheduler selects the version when it first saves a publication day. Retries read that saved version, including the original December 25 Michael script when the version field is absent. Give future changes a new script ID and start date. Keep the earlier scripts and pronunciation dictionaries intact.
+
+The opening compares two or three cards using verified effects, printed costs, types or card names. Both the title and the card order stay independent of the result. Show the earlier picks for at least 2.2 seconds, skipping that scene on pick one. Michael asks “What’s your pick?” before naming the cards. Give viewers three seconds with the cards and clock, then start the vote reveal with “On Pack One dot pro.” Show the trophy pick separately and invite viewers to play eight more free.
+
+The renderer uses the same Scryfall printing for each card and its background art. The fan notice stays in the YouTube description. A booked sponsor keeps its on-screen credit. The MP4 must run 15–35 seconds at 1080 by 1920 and 30 fps. The normal YouTube and TikTok checks apply.
+
 ## Release and recovery
 
 The scheduled workflow uses the same main revision checks, shared YouTube receipt, and per-channel pause switches. The public receipt binds the frozen content and sponsor revision by digest. Only a YouTube booking adds a credit to the video and description and requires YouTube's paid promotion confirmation. Sponsor details never enter the plan cache. The temporary render directory is removed before artifact collection. Public artifact collection stays off when social sponsorship delivery is enabled.
@@ -22,7 +30,7 @@ A YouTube Shorts sponsorship booking also covers TikTok, since both get the same
 
 Set `PACKONE_TIKTOK_PAUSED=true` to stop new TikTok posts. The run summary shows the post link and whether TikTok's public lookup confirmed it. If Buffer has not returned the link yet, run the workflow manually with **live** off and **tiktok_check** on; that is read-only.
 
-## Editorial contract
+## Earlier scripts
 
 Use the approved conversational gaming creator voice for all three formats. Lead with a concrete decision. Favor a reversible opinion for a hot take, a close vote for a challenge, or a surprising pick for an upset. First-person lines represent the presenter. Never invent the trophy drafter’s reasoning or call their pick the correct one.
 
@@ -37,15 +45,16 @@ Use the [brand guide](../assets/brand/README.md) and [writing guide](PACK-ONE-WR
 Use Node 22+, Python 3.12, and FFmpeg with libx264 and AAC. From the repository root with a virtual environment active, run
 
 ```sh
+npm ci
 python -m pip install -r scripts/shorts-v2/requirements.txt
-node scripts/shorts-v2/preview.mjs feature.json artifacts/shorts-review render
+node scripts/shorts-v2/preview.mjs feature.json artifacts/shorts-review render --pick
 ```
 
 Use a fresh output directory with an existing parent. Use an aggregate feature JSON or a motion plan with a feature property. Use plan instead of render to generate only plan.json without Python. A fourth argument can supply saved Scryfall records keyed by exact printing UUID. Otherwise the planner requests only public card IDs. Unverified abilities fall back to printed information. This is a bounded rules engine. It does not interpret arbitrary interactions.
 
 Without a voice flag, rendering uses the af_heart Kokoro voice at 1.12 speed. The first render downloads the pinned ONNX model and voice bank into the local cache. PACK_ONE_VOICE_CACHE can point to a prepopulated directory. Both files are SHA-256 checked. Images come from the source Scryfall printings. Keep all output private during review.
 
-The JSON pronunciation dictionary changes speech only. Keep mana in captions and use manna in narration. The renderer measures every spoken clip separately, aligns caption and vote highlights to those clips, and mixes in the score and sound effects described below. Review plan.json, timeline.json, mix.wav and preview.mp4 together. Target 25–35 seconds at 1080 by 1920, 30 fps. Overlong scripts and text that would require undersized fonts stop the render. A failed directory may contain partial output.
+The JSON pronunciation dictionary changes speech only. Keep mana in captions and use manna in narration. The renderer measures every spoken clip separately, aligns caption and vote highlights to those clips, and mixes in the score and sound effects described below. Review plan.json, timeline.json, mix.wav and preview.mp4 together. The original Nano script has a 25-second minimum. Overlong scripts stop the render. A failed directory may contain partial output.
 
 ## Audio mix
 
@@ -59,9 +68,9 @@ The JSON pronunciation dictionary changes speech only. Keep mana in captions and
 
 `check-audio.mjs` fails if the mix isn't stereo, misses the loudness target, peaks too high, starts on the first sample or goes silent during the countdown. For the host it also measures the pause at a comma and a period. Run it with `--host`, `--caster`, `--nano` or no flag for each voice.
 
-## Host voice
+## Original host script
 
-New slots from December 25, 2026 Pacific use the `am_michael` Kokoro voice. It keeps the caster's opening dares, then offers the cards as a question and asks for the pick before the countdown:
+The December 25–27, 2026 Pacific editions use the `am_michael` Kokoro voice. It keeps the caster's opening dares, then offers the cards as a question and asks for the pick before the countdown:
 
 > Is it Command Decision, for creature removal? Or Cleveland Booker, a four-mana creature? What's the pick? Three seconds. Lock it in!
 
@@ -91,7 +100,7 @@ To skip the caster as well and use Nano, set both start variables, `PACKONE_SHOR
 
 ## Acceptance checks
 
-Run the offline planner suite with `node --test tests/shorts-v2.test.mjs`. For renderer changes, render both two- and three-option inputs, compare frame count with the last exclusive end frame in timeline.json, and check the full video decodes. Review at phone size with sound on and off. Check card names, pronunciation, the conditions on any stated ability, vote totals and the trophy ID. Keep test inputs and MP4s outside source control.
+Run the offline planner suite with `node --test tests/shorts-v2*.test.mjs`. For renderer changes, render both two- and three-option inputs, compare frame count with the last exclusive end frame in timeline.json, and check the full video decodes. Review at phone size with sound on and off. Check card names, pronunciation, the conditions on any stated ability, vote totals and the trophy ID. Keep test inputs and MP4s outside source control.
 
 ## Chatterbox Nano pilot
 
