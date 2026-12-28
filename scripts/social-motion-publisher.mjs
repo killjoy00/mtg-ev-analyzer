@@ -3,6 +3,7 @@
 // and content hash. Full plans stay in workflow cache/artifacts; the public
 // ledger never contains the vote tally, player details, or credentials.
 import {CASTER_VOICE,HOST_VOICE,KOKORO_VOICE,NANO_VOICE} from './shorts-v2/plan.mjs';
+import {PICK_SCRIPT,PICK_START} from './shorts-v2/pick.mjs';
 import {firstSlot,liveShort,renderNarrated,validNarration} from './shorts-v2/live.mjs';
 import {createHash} from 'node:crypto';
 import {checkedFeatureDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
@@ -49,7 +50,7 @@ export function verifyFrozen(data,day,{revealReservation=null}={}){
  assertDebatable(f);
  if(JSON.stringify(p)!==JSON.stringify(editorialPlan(f,oracle)))
   throw Error('Frozen motion editorial plan does not match evidence');
- if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day,data.short?.voice??KOKORO_VOICE))){
+ if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day,data.short?.voice??KOKORO_VOICE,data.short?.script))){
   // The first narrated slot was already published before the narration fix.
   // Its delayed Bluesky answer uses the unchanged editorial plan, not the
   // narration. Only that slot's exact bot-reserved bytes may be read for reveal.
@@ -172,7 +173,9 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
  const p=editorialPlan(f,minimal);
  const narrated=day>=firstSlot&&env.PACKONE_SHORTS_V2_PAUSED!=='true';
  const voice=narrated?voiceForNewMotion(day,env.PACKONE_SHORTS_NANO_START,env.PACKONE_SHORTS_CASTER_START,env.PACKONE_SHORTS_HOST_START):KOKORO_VOICE;
- const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day,voice)}:{})},day);
+ // Only select the script here. Retry and reveal use the frozen script ID.
+ const script=voice===HOST_VOICE&&day>=PICK_START?PICK_SCRIPT:undefined;
+ const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day,voice,script)}:{})},day);
  return {selected:true,cached:false,data};
 }
 export function verifyMotionMedia(data,manifest,{day,sponsor=null}={}){

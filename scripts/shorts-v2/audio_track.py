@@ -183,12 +183,47 @@ def lay_out(plan, synth, pace=1.0):
     return timeline, samples
 
 
+def pick_timeline(plan, synth, pace):
+    """Time each beat from the host's take. The question precedes both names."""
+    # Speed, lead-in, breath after speech, minimum frames.
+    beats = {
+        "hook": (1.055, 0.1, 0.16, 81),
+        "prior": (1.055, 0.11, 0.2, 66),
+        "ask": (1.055, 0.025, 0.175, 33),
+        "option": (1.05, 0, 0.44, 81),
+        "votes": (1.08, 0.09, 0.2, 120),
+        "trophy": (1.055, 0.025, 0.23, 56),
+        "end": (1.06, 0.065, 0.36, 88),
+    }
+    timeline, samples = [], []
+    frame = 0
+    for scene in plan["scenes"]:
+        kind = scene["kind"]
+        clip, = scene["clips"]
+        if kind == "choose":
+            if clip["speech"] is not None:
+                raise ValueError("Spoken countdown")
+            frames = 3 * FPS
+        else:
+            speed, lead, gap, minimum = beats[kind]
+            raw, rate = synth(clip["speech"], len(timeline), speed * pace)
+            take = tighten(resample_poly(raw, RATE, rate))
+            frames = max(minimum, math.ceil((len(take) / RATE + lead + gap) * FPS - 1e-6))
+            samples.append((frame / FPS + lead, take))
+        timeline.append(dict(start=frame, end=frame + frames, kind=kind,
+                             caption=clip["caption"], letter=None, highlight=None))
+        frame += frames
+    return timeline, samples
+
+
 def synthesize(plan, output):
     if plan["voice"] == NANO_VOICE:
         from nano_voice import synthesizer
         speak = synthesizer()
         synth = lambda text, index, _: speak(text, index)
     elif plan["voice"] in ("af_heart", CASTER_VOICE, HOST_VOICE):
+        import onnxruntime as ort
+        ort.disable_telemetry_events()
         from kokoro_onnx import Kokoro
         engine = Kokoro(*(model_file(name) for name in FILES))
         synth = lambda text, _, speed: engine.create(text, voice=plan["voice"], speed=speed,
@@ -201,7 +236,8 @@ def synthesize(plan, output):
     fastest, tries = 1.2, 4 if plan["voice"] == HOST_VOICE else 1
     while paces:
         pace = paces.pop()
-        timeline, samples = lay_out(plan, synth, pace)
+        layout = pick_timeline if plan.get("script") == "pick-v1" else lay_out
+        timeline, samples = layout(plan, synth, pace)
         seconds = timeline[-1]["end"] / FPS
         if seconds <= 35:
             break

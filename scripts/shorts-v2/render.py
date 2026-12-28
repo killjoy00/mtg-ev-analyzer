@@ -1,6 +1,7 @@
 """Renderer for preview and validated motion scripts. No publishing credentials or transports."""
 
 import functools, io, json, subprocess, sys, time, urllib.request
+from tempfile import TemporaryDirectory
 from urllib.parse import urlparse
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -291,12 +292,55 @@ def render(out, timeline, audio):
             raise ValueError("Video encoding failed")
 
 
+def render_pick(plan, out, target, audio, timeline):
+    """Pass only local, size-checked printings to the offline frame compositor."""
+    with TemporaryDirectory(dir=out) as private:
+        stage = Path(private)
+        (stage / "plan.json").write_text(json.dumps(plan))
+        (stage / "timeline.json").write_text(json.dumps(timeline))
+        cached = {}
+        for key, items in (("card", plan["cards"]), ("prior", plan["prior"])):
+            for i, card_data in enumerate(items):
+                url = card_data["image"]
+                if url not in cached:
+                    if cached:
+                        time.sleep(0.15)
+                    cached[url] = load_image(url)
+                cached[url].save(stage / f"{key}{i}.png", compress_level=1)
+
+        command = ["node", str(Path(__file__).with_name("pick-frames.mjs")), str(stage)]
+        encoder = [
+            "ffmpeg", "-nostdin", "-v", "error", "-n", "-f", "rawvideo", "-pix_fmt", "rgba",
+            "-s", "1080x1920", "-framerate", str(FPS), "-i", "-", "-i", str(audio),
+            "-filter_threads", "1", "-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-c:v", "libx264", "-threads", "3", "-preset", "veryfast", "-crf", "16",
+            "-c:a", "aac", "-b:a", "224k", "-ar", "48000", "-movflags", "+faststart",
+            "-metadata", "comment=Unofficial Magic fan content. Card images via Scryfall.", str(target),
+        ]
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as frames:
+            try:
+                subprocess.run(encoder, stdin=frames.stdout, check=True)
+            finally:
+                frames.stdout.close()
+            if frames.wait():
+                raise ValueError("Pick frame rendering failed")
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     plan = json.loads((out / "plan.json").read_text())
     release = sys.argv[2:] == ["--release"]
     if plan["version"] != "shorts-v2" or plan["preview"] is not (not release):
         raise ValueError("Mismatched rendering mode")
+    if "script" in plan:
+        if plan["script"] != "pick-v1" or plan["voice"] != "am_michael":
+            raise ValueError("Unexpected Michael script")
+        audio = out / "mix.wav"
+        timeline = synthesize(plan, audio)
+        (out / "timeline.json").write_text(json.dumps(timeline, indent=2) + "\n")
+        render_pick(plan, out, out / ("short.mp4" if release else "preview.mp4"), audio, timeline)
+        sys.exit(0)
     cards = {c["letter"]: c for c in plan["cards"]}
     votes = [cards[k] for k in plan["votes"]]
     if plan["other"]:

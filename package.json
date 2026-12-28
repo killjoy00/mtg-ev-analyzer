@@ -15,6 +15,7 @@
     "test:fast": "npm run test:syntax && npm run lint && npm run test:js:fast && npm run test:py"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "pg": "8.16.3",
