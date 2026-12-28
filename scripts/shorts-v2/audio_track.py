@@ -186,11 +186,11 @@ def lay_out(plan, synth, pace=1.0):
 
 
 def pick_v2_phonemes(tokenizer, text):
-    """Keep sentence intonation. Give CAS-cade a full first vowel and stress PRO, not dot."""
+    """Keep sentence intonation. Use cas-CADE and a light dot before PRO."""
     phones = tokenizer.phonemize(text, lang="en-us")
     # Uppercase PRO in ordinary text makes the voice spell out the letters.
     if re.search(r"\bcascade\b", text, re.IGNORECASE):
-        phones = re.sub(r"\bkɐskˈeɪd\b", "kˈæskˌeɪd", phones)
+        phones = re.sub(r"\bkɐskˈeɪd\b", "kˌæskˈeɪːd", phones)
     if "Pack One dot pro" in text:
         phones = phones.replace("dˈɑːt pɹˈoʊ", "dɑtpɹˈoʊː")
     return phones

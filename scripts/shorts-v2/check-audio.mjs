@@ -70,7 +70,7 @@ execFileSync('python', ['-c', [
   '    def guided(text):',
   '        return track.pick_v2_phonemes(engine.tokenizer, text)',
   '    site = "dɑtpɹˈoʊː"',
-  '    name = "kˈæskˌeɪd"',
+  '    name = "kˌæskˈeɪːd"',
   '    assert name in guided("Plasma Cascade or Boarding Action?")',
   '    vote = guided("On Pack One dot pro, Plasma Cascade led with twenty votes.")',
   '    assert site in vote and name in vote',
