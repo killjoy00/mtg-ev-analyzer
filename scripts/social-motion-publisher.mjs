@@ -3,7 +3,7 @@
 // and content hash. Full plans stay in workflow cache/artifacts; the public
 // ledger never contains the vote tally, player details, or credentials.
 import {CASTER_VOICE,HOST_VOICE,KOKORO_VOICE,NANO_VOICE} from './shorts-v2/plan.mjs';
-import {PICK_SCRIPT,PICK_START} from './shorts-v2/pick.mjs';
+import {pickScriptFor} from './shorts-v2/pick-versions.mjs';
 import {firstSlot,liveShort,renderNarrated,validNarration} from './shorts-v2/live.mjs';
 import {createHash} from 'node:crypto';
 import {checkedFeatureDay,pacificDay,featuredBlueskyRkey} from './featured-pick.mjs';
@@ -174,7 +174,7 @@ export async function prepareMotion({env=process.env,now=new Date(),fetcher=fetc
  const narrated=day>=firstSlot&&env.PACKONE_SHORTS_V2_PAUSED!=='true';
  const voice=narrated?voiceForNewMotion(day,env.PACKONE_SHORTS_NANO_START,env.PACKONE_SHORTS_CASTER_START,env.PACKONE_SHORTS_HOST_START):KOKORO_VOICE;
  // Only select the script here. Retry and reveal use the frozen script ID.
- const script=voice===HOST_VOICE&&day>=PICK_START?PICK_SCRIPT:undefined;
+ const script=voice===HOST_VOICE?pickScriptFor(day):undefined;
  const data=verifyFrozen({...result(f,p),oracle:minimal,...(narrated?{short:liveShort(f,minimal,day,voice,script)}:{})},day);
  return {selected:true,cached:false,data};
 }

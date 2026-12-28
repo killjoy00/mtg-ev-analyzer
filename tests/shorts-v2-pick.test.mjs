@@ -127,6 +127,12 @@ test('time the earlier cards for 2.2 seconds or longer and the silent decision f
   for (const lengths of [{ prior: 65 }, { choose: 89 }, { choose: 91 }, { end: 500 }]) {
     assert.throws(() => verifyTimeline(p, timeline(lengths)));
   }
+  const v2 = { ...p, script: 'pick-v2' };
+  assert.equal(verifyTimeline(p, timeline({ ask: 33 })), 663);
+  assert.equal(verifyTimeline(v2, timeline({ ask: 38 })), 668);
+  for (const lengths of [{ ask: 37 }, { prior: 65 }, { choose: 89 }, { choose: 91 }]) {
+    assert.throws(() => verifyTimeline(v2, timeline(lengths)));
+  }
   clip(p, 'choose').speech = 'Pick now.';
   assert.throws(() => verifyTimeline(p, timeline()), /silent/);
 });
@@ -178,10 +184,20 @@ test('the scheduler switches on publication day and reads cached scripts indepen
   assert.throws(() => liveShort(old.feature, old.oracle, '2026-12-27', HOST_VOICE, PICK_SCRIPT), /script/);
   const { data } = await prepare('2026-12-28');
   assert.equal(data.short.script, 'pick-v1');
+  assert.throws(() => liveShort(data.feature, data.oracle, PICK_START, HOST_VOICE, 'pick-v2'), /script/);
+
+  const nextDay = '2026-12-29';
+  const next = (await prepare(nextDay)).data;
+  assert.equal(next.short.script, 'pick-v2');
+  const v1 = liveShort(next.feature, next.oracle, nextDay, HOST_VOICE, 'pick-v1');
+  assert.deepEqual(next.short, { ...v1, script: 'pick-v2' });
+  const saved = { ...next, short: v1 };
+  assert.deepEqual((await prepare(nextDay, saved)).data.short, v1);
   const legacy = { ...data, short: liveShort(data.feature, data.oracle, PICK_START, HOST_VOICE) };
   assert.deepEqual((await prepare(PICK_START, legacy)).data.short, legacy.short);
   env.PACKONE_SHORTS_HOST_START = '2099-01-01';
   assert.deepEqual((await prepare(PICK_START, data)).data.short, data.short);
+  assert.deepEqual((await prepare(nextDay, next)).data.short, next.short);
   clip(data.short, 'ask').speech = 'Changed';
   assert.throws(() => verifyFrozen(data, PICK_START), /frozen evidence/);
 });

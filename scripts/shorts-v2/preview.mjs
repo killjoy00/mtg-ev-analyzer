@@ -2,11 +2,12 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { planPick } from './pick.mjs';
+import { PICK_V2, versionedPick } from './pick-versions.mjs';
+import { PICK_SCRIPT } from './pick.mjs';
 import { planShort, CASTER_VOICE, HOST_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
 import { fetchOracleMetadata, printId } from '../social-editorial.mjs';
 
-const [source, dest, mode, oracleFile] = process.argv.slice(2).filter(arg => !["--nano", "--caster", "--host", "--pick"].includes(arg));
+const [source, dest, mode, oracleFile] = process.argv.slice(2).filter(arg => !["--nano", "--caster", "--host", "--pick", "--pick-v1"].includes(arg));
 const voice = process.argv.includes("--host") ? HOST_VOICE : process.argv.includes("--caster") ? CASTER_VOICE : process.argv.includes("--nano") ? NANO_VOICE : KOKORO_VOICE;
 if (!source || !dest || !['plan', 'render'].includes(mode))
   throw Error('Expected feature.json output-directory plan|render [oracle-by-print-id.json]');
@@ -32,7 +33,8 @@ if (!oracleFile) {
     }
   }
 }
-const plan = process.argv.includes('--pick') ? planPick(f, oracle) : planShort(f, oracle, undefined, { voice });
+const script = process.argv.includes('--pick-v1') ? PICK_SCRIPT : process.argv.includes('--pick') ? PICK_V2 : undefined;
+const plan = script ? versionedPick(f, oracle, undefined, script) : planShort(f, oracle, undefined, { voice });
 const out = resolve(dest);
 await mkdir(out, { recursive: false });
 await writeFile(resolve(out, 'plan.json'), JSON.stringify(plan, null, 2) + '\n');

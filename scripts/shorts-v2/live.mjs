@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { assertNarrationText, planShort, CASTER_VOICE, HOST_VOICE, KOKORO_VOICE, NANO_VOICE } from './plan.mjs';
-import { PICK_SCRIPT, PICK_START, planPick } from './pick.mjs';
+import { isPickScript, PICK_V2, versionedPick } from './pick-versions.mjs';
 import { socialCreditFor } from '../social-sponsor-delivery.mjs';
 
 const run = promisify(execFile);
@@ -14,9 +14,10 @@ const fingerprint = (object) => digest(JSON.stringify(object));
 export const firstSlot = '2026-12-14';
 export function liveShort(f, oracle, day, voice = KOKORO_VOICE, script) {
   if (day < firstSlot || f.publication_day !== day) throw Error('Invalid narrated publication day');
-  if (script !== undefined && (script !== PICK_SCRIPT || voice !== HOST_VOICE || day < PICK_START))
-    throw Error('Unknown narration script for voice or day');
-  const short = script === PICK_SCRIPT ? planPick(f, oracle, day) : planShort(f, oracle, day, { voice });
+  if (script !== undefined && voice !== HOST_VOICE) throw Error('Unknown narration script for voice');
+  const short = script === undefined
+    ? planShort(f, oracle, day, { voice })
+    : versionedPick(f, oracle, day, script);
   const label = short.set + ' · P1P' + short.pick;
   const title = short.title + ' | ' + label + ' #Shorts';
   const description = [
@@ -38,7 +39,7 @@ export function liveShort(f, oracle, day, voice = KOKORO_VOICE, script) {
 function clipsFor(short) {
   return short.scenes.flatMap((scene) =>
     scene.clips.map((c) => {
-      if (short.script === PICK_SCRIPT && scene.kind === 'choose') {
+      if (isPickScript(short.script) && scene.kind === 'choose') {
         if (c.speech !== null) throw Error('Countdown must be silent');
       } else assertNarrationText(c.speech);
       return {
@@ -61,8 +62,9 @@ export function verifyTimeline(short, timeline) {
       cue.end <= frame ||
       Object.entries(clips[i]).some(([k, v]) => cue[k] !== v) ||
       (cue.kind === 'choose' && cue.end - frame < 90) ||
-      (short.script === PICK_SCRIPT && (
+      (isPickScript(short.script) && (
         (cue.kind === 'prior' && cue.end - frame < 66) ||
+        (short.script === PICK_V2 && cue.kind === 'ask' && cue.end - frame < 38) ||
         (cue.kind === 'choose' && cue.end - frame !== 90)
       ))
     )
