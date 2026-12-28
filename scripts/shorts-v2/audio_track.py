@@ -9,6 +9,8 @@ from nano_voice import VOICE as NANO_VOICE
 
 CASTER_VOICE = "am_liam"
 HOST_VOICE = "am_michael"
+PICK_V2 = "pick-v2"
+PICK_SCRIPTS = ("pick-v1", PICK_V2)
 # Seconds of silence after each mark. The Kokoro model reports no word timings, so its own
 # sentence_pause setting does nothing for a line this short and it can run straight through.
 PAUSES = {",": 0.20, ".": 0.42, "!": 0.42, "?": 0.55}
@@ -183,6 +185,17 @@ def lay_out(plan, synth, pace=1.0):
     return timeline, samples
 
 
+def pick_v2_phonemes(tokenizer, text):
+    """Keep sentence intonation. Give CAS-cade a full first vowel and stress PRO, not dot."""
+    phones = tokenizer.phonemize(text, lang="en-us")
+    # Uppercase PRO in ordinary text makes the voice spell out the letters.
+    if re.search(r"\bcascade\b", text, re.IGNORECASE):
+        phones = re.sub(r"\bkɐskˈeɪd\b", "kˈæskˌeɪd", phones)
+    if "Pack One dot pro" in text:
+        phones = phones.replace("dˈɑːt pɹˈoʊ", "dɑtpɹˈoʊː")
+    return phones
+
+
 def pick_timeline(plan, synth, pace):
     """Time each beat from the host's take. The question precedes both names."""
     # Speed, lead-in, breath after speech, minimum frames.
@@ -195,6 +208,15 @@ def pick_timeline(plan, synth, pace):
         "trophy": (1.055, 0.025, 0.23, 56),
         "end": (1.06, 0.065, 0.36, 88),
     }
+    if plan.get("script") == PICK_V2:
+        # Give the question its own beat before the card names. Keep the
+        # first-picks screen and the three-second clock unchanged.
+        beats.update({
+            "ask": (1.055, 0.025, 0.32, 38),
+            "option": (1.01, 0, 0.44, 81),
+            "votes": (1.05, 0.09, 0.24, 120),
+            "end": (1.03, 0.065, 0.36, 88),
+        })
     timeline, samples = [], []
     frame = 0
     for scene in plan["scenes"]:
@@ -226,8 +248,13 @@ def synthesize(plan, output):
         ort.disable_telemetry_events()
         from kokoro_onnx import Kokoro
         engine = Kokoro(*(model_file(name) for name in FILES))
-        synth = lambda text, _, speed: engine.create(text, voice=plan["voice"], speed=speed,
-                                                     lang="en-us", sentence_pause=0.12)
+
+        def synth(text, _, speed):
+            guided = plan.get("script") == PICK_V2
+            if guided:
+                text = pick_v2_phonemes(engine.tokenizer, text)
+            return engine.create(text, voice=plan["voice"], speed=speed, is_phonemes=guided,
+                                 lang="en-us", sentence_pause=0.12)
     else:
         raise ValueError("Unexpected voice")
     # Long card text can overrun, so these voices pick up the pace before giving up.
@@ -236,7 +263,7 @@ def synthesize(plan, output):
     fastest, tries = 1.2, 4 if plan["voice"] == HOST_VOICE else 1
     while paces:
         pace = paces.pop()
-        layout = pick_timeline if plan.get("script") == "pick-v1" else lay_out
+        layout = pick_timeline if plan.get("script") in PICK_SCRIPTS else lay_out
         timeline, samples = layout(plan, synth, pace)
         seconds = timeline[-1]["end"] / FPS
         if seconds <= 35:

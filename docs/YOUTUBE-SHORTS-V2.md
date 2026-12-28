@@ -4,7 +4,9 @@ The daily motion job selects V2 for new publication slots beginning December 14,
 
 ## Daily pick with Michael
 
-Starting December 28, 2026 Pacific, new Michael editions use `pick-v1`. The scheduler selects the version when it first saves a publication day. Retries read that saved version, including the original December 25 Michael script when the version field is absent. Give future changes a new script ID and start date. Keep the earlier scripts and pronunciation dictionaries intact.
+The December 28, 2026 Pacific edition uses `pick-v1`. From December 29, new Michael editions use `pick-v2`. The words and visuals stay the same. The new read gives “Cascade” a full first vowel, puts the emphasis on “pro” in both mentions of PackOne.pro, and leaves a short pause before the card names. Preview the new read with `--pick` and the December 28 read with `--pick-v1`.
+
+The scheduler selects the version when it first saves a publication day. Retries read that saved version, including the original December 25 Michael script when the version field is absent. Give future changes a new script ID and start date. Keep the earlier scripts and pronunciation dictionaries intact.
 
 The opening compares two or three cards using verified effects, printed costs, types or card names. Both the title and the card order stay independent of the result. Show the earlier picks for at least 2.2 seconds, skipping that scene on pick one. Michael asks “What’s your pick?” before naming the cards. Give viewers three seconds with the cards and clock, then start the vote reveal with “On Pack One dot pro.” Show the trophy pick separately and invite viewers to play eight more free.
 

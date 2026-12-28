@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
-from audio_track import synthesize, FPS
+from audio_track import synthesize, FPS, HOST_VOICE, PICK_SCRIPTS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -334,7 +334,7 @@ if __name__ == "__main__":
     if plan["version"] != "shorts-v2" or plan["preview"] is not (not release):
         raise ValueError("Mismatched rendering mode")
     if "script" in plan:
-        if plan["script"] != "pick-v1" or plan["voice"] != "am_michael":
+        if plan["script"] not in PICK_SCRIPTS or plan["voice"] != HOST_VOICE:
             raise ValueError("Unexpected Michael script")
         audio = out / "mix.wav"
         timeline = synthesize(plan, audio)
