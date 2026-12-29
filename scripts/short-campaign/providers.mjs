@@ -1,0 +1,206 @@
+import {setTimeout as sleep} from 'node:timers/promises';
+import {youtubeAccessToken,uploadVideo} from '../upload-daily-short.mjs';
+import {digest} from './plan.mjs';
+
+const must=ok=>{if(!ok)throw Error('Provider check failed.');};
+const numeric=v=>typeof v==='string'&&/^\d+$/.test(v);
+const pending=id=>({state:'pending',id});
+const published=(id,link,at)=>({state:'published',id,link,at});
+const auth=t=>({Authorization:'Bearer '+t});
+const api=async(fetcher,url,init={})=>{
+  const r=await fetcher(url,{signal:AbortSignal.timeout(90000),redirect:'error',...init});
+  must(r.ok);return r.json();
+};
+const post=(value,token)=>({method:'POST',headers:{'Content-Type':'application/json',...(token?auth(token):{})},body:JSON.stringify(value)});
+
+export function discord(env,fetcher=fetch) {
+  const hook=env.PACKONE_SHORTS_DISCORD_WEBHOOK_URL;
+  let info;
+  return {
+    async check(){
+      must(/^https:\/\/discord\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w.-]+$/.test(hook));
+      info=await api(fetcher,hook);
+      must(info.type===1&&numeric(info.channel_id)&&numeric(info.guild_id)&&info.id===hook.split('/').at(-2));
+      if(env.SHORTS_DISCORD_CHANNEL_ID)must(info.channel_id===env.SHORTS_DISCORD_CHANNEL_ID);
+    },
+    async send(p,bytes){
+      must(info&&bytes.length<=20*1024**2);
+      const form=new FormData();
+      form.set('payload_json',JSON.stringify({content:p.caption,allowed_mentions:{parse:[]}}));
+      form.set('files[0]',new Blob([bytes],{type:'video/mp4'}),'pack-one.mp4');
+      const m=await api(fetcher,hook+'?wait=true',{method:'POST',body:form});
+      must(numeric(m.id)&&m.channel_id===info.channel_id&&m.webhook_id===info.id&&m.attachments?.[0]?.size===bytes.length);
+      return published(m.id,'https://discord.com/channels/'+info.guild_id+'/'+info.channel_id+'/'+m.id,m.timestamp);
+    }
+  };
+}
+
+export function youtube(env,fetcher=fetch) {
+  let token;
+  const read=async id=>{
+    must(/^[\w-]{11}$/.test(id));
+    const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/videos?part=status,snippet,statistics&id='+id,{headers:auth(token)});
+    const video=r.items?.[0];must(video?.id===id&&video.snippet.channelId===env.SHORTS_YOUTUBE_CHANNEL_ID);
+    return video;
+  };
+  return {
+    async check(){
+      must(env.SHORTS_YOUTUBE_CHANNEL_ID);
+      token=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_REFRESH_TOKEN,fetchImpl:fetcher});
+      const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true',{headers:auth(token)});
+      must(r.items?.length===1&&r.items[0].id===env.SHORTS_YOUTUBE_CHANNEL_ID);
+    },
+    async send(p,bytes){
+      const metadata={snippet:{title:p.caption,description:p.description,categoryId:'20'},status:{privacyStatus:'public',selfDeclaredMadeForKids:false,containsSyntheticMedia:p.ai}};
+      const v=await uploadVideo({accessToken:token,bytes,metadata,fetchImpl:fetcher});
+      return pending(v.id);
+    },
+    async confirm({provider_id:id}){
+      const v=await read(id);
+      if(['failed','rejected','deleted'].includes(v.status.uploadStatus))return {id,state:'review'};
+      return v.status.privacyStatus==='public'&&v.status.uploadStatus==='processed'?published(id,'https://www.youtube.com/shorts/'+id,v.snippet.publishedAt):pending(id);
+    },
+    async stats(p){
+      const s=(await read(p.provider_id)).statistics;
+      return {views:s.viewCount,likes:s.likeCount,comments:s.commentCount};
+    }
+  };
+}
+
+export function meta(channel,env,fetcher=fetch,delay=sleep){
+  const ig=channel==='instagram',page=env.SHORTS_FACEBOOK_PAGE_ID,profile=env.SHORTS_INSTAGRAM_ID;
+  const token=env.SHORTS_PAGE_ACCESS_TOKEN,root='https://graph.facebook.com/v27.0/';
+  const graph=(path,body)=>api(fetcher,root+path,body?{method:'POST',headers:auth(token),body:new URLSearchParams(body)}:{headers:auth(token)});
+  return {
+    async check(){
+      must(numeric(page)&&token&&(!ig||numeric(profile)));
+      const a=await graph('me?fields='+(ig?'id,instagram_business_account':'id'));
+      must(a.id===page&&(!ig||a.instagram_business_account?.id===profile));
+    },
+    async send(p,bytes){
+      const ai=String(p.ai);
+      const start=ig?await graph(profile+'/media',{upload_type:'resumable',media_type:'REELS',is_ai_generated:ai,caption:p.caption}):
+        await graph(page+'/video_reels',{upload_phase:'start'});
+      const id=ig?start.id:start.video_id;
+      must(numeric(id));
+      const url=ig?root.replace('graph.facebook.com','rupload.facebook.com/ig-api-upload')+id:start.upload_url;
+      must(new URL(url).origin==='https://rupload.facebook.com'&&new URL(url).pathname.endsWith('/'+id));
+      const upload=await api(fetcher,url,{method:'POST',body:bytes,headers:{Authorization:'OAuth '+token,offset:'0',file_size:String(bytes.length),'Content-Type':'application/octet-stream'}});
+      must(upload.success===true||upload.status==='success');
+      if(!ig){
+        const finish=await graph(page+'/video_reels',{upload_phase:'finish',video_id:id,video_state:'PUBLISHED',is_ai_generated:ai,description:p.caption});
+        must(finish.success);return pending(id);
+      }
+      for(let i=0;i<12;i++){
+        await delay(10000);
+        const c=await graph(id+'?fields=status_code');
+        if(c.status_code==='FINISHED'){
+          const r=await graph(profile+'/media_publish',{creation_id:id});
+          must(numeric(r.id));return pending(r.id);
+        }
+        must(c.status_code==='IN_PROGRESS');
+      }
+      throw Error('Check reel processing before retrying.');
+    },
+    async confirm({provider_id:id}){
+      must(numeric(id));
+      const r=await graph(id+'?fields='+(ig?'id,timestamp,permalink,owner':'id,status,permalink_url,created_time,from'));
+      must(r.id===id);
+      if(ig){
+        must(r.owner?.id===profile);
+        return r.permalink?published(id,r.permalink,r.timestamp):pending(id);
+      }
+      must(r.from?.id===page);
+      if(r.status?.publishing_phase?.status!=='complete'&&r.status?.publishing_phase?.status!=='completed')return pending(id);
+      const link=r.permalink_url&&new URL(r.permalink_url,'https://www.facebook.com').href;
+      return link?published(id,link,r.created_time):pending(id);
+    },
+    async stats({provider_id:id}){
+      must(numeric(id));
+      const r=await graph(id+(ig?'/insights?metric=views,likes,comments,shares':'/video_insights?metric=total_video_views'));
+      return Object.fromEntries(r.data.map(x=>[x.name==='total_video_views'?'views':x.name,x.values?.[0]?.value]));
+    }
+  };
+}
+
+export function tiktok(env,fetcher=fetch){
+  let buffer,lib;
+  return {
+    async check(){
+      lib=await import('../shorts-v2/tiktok.mjs');
+      buffer=await lib.bufferTiktok(env.BUFFER_API_KEY,fetcher);
+    },
+    async send(p,bytes){
+      const asset=await buffer.upload(bytes);
+      const flags={isAiGenerated:p.ai,isBrandOrganic:true,isBrandedContent:false};
+      const draft=await buffer.draft(p.caption,asset,flags);
+      must(draft.id&&draft.status==='draft'&&draft.assets?.length===1&&draft.assets[0].id===asset&&draft.text===p.caption&&
+        Object.entries(flags).every(([k,v])=>draft.metadata?.[k]===v));
+      await buffer.release(draft.id);return pending(draft.id);
+    },
+    async confirm({provider_id:id}){
+      const row=(await buffer.posts(p=>p.id===id)).find(p=>p.id===id);
+      if(!row||['needs_approval','error'].includes(row.status))return {state:'review',id};
+      const link=lib.tiktokLink(row.externalLink);
+      if(row.status!=='sent'||!link||await lib.publicVisibility(link,fetcher)!=='confirmed')return pending(id);
+      const vid=link.split('/').at(-1);
+      const item=await tiktokItem(vid);
+      return published(id,link,new Date(item.create_time*1000).toISOString());
+    },
+    async stats({link}){
+      const t=await tiktokItem(link.split('/').at(-1));
+      return {views:t.view_count,likes:t.like_count,comments:t.comment_count,shares:t.share_count};
+    }
+  };
+  async function tiktokItem(id){
+    must(numeric(id)&&env.SHORTS_TIKTOK_TOKEN);
+    const r=await api(fetcher,'https://open.tiktokapis.com/v2/video/query/?fields=id,create_time,view_count,like_count,comment_count,share_count',
+      post({filters:{video_ids:[id]}},env.SHORTS_TIKTOK_TOKEN));
+    const t=r.data?.videos?.[0];must(t?.id===id&&t.create_time);return t;
+  }
+}
+
+export function bluesky(env,fetcher=fetch){
+  const collection='app.bsky.feed.post';
+  let session;
+  const call=(path,body)=>api(fetcher,'https://bsky.social/xrpc/'+path,body?post(body,session?.accessJwt):{headers:auth(session.accessJwt)});
+  const checkRecord=async rkey=>call('com.atproto.repo.getRecord?'+new URLSearchParams({repo:session.did,collection,rkey}));
+  return {
+    async check(){
+      const handle=env.PACKONE_BLUESKY_HANDLE,password=env.PACKONE_BLUESKY_APP_PASSWORD;
+      must(handle&&password);
+      session=await api(fetcher,'https://bsky.social/xrpc/com.atproto.server.createSession',post({identifier:handle,password}));
+      must(session.accessJwt&&session.handle===handle.replace(/^@/,''));
+    },
+    async send(p,bytes){
+      const rkey='short-'+digest(p.delivery).slice(0,24);
+      const record={$type:collection,text:p.caption,createdAt:new Date().toISOString()};
+      if(p.parent){
+        const prior=await checkRecord(p.parent_id.split('/').at(-1));
+        must(prior.uri===p.parent_id&&prior.cid);
+        const ref={uri:prior.uri,cid:prior.cid};
+        record.reply={parent:ref,root:ref};
+        const start=p.caption.indexOf(p.tracking);must(start>=0);
+        const byteStart=Buffer.byteLength(p.caption.slice(0,start));
+        record.facets=[{index:{byteStart,byteEnd:byteStart+Buffer.byteLength(p.tracking)},features:[{$type:'app.bsky.richtext.facet#link',uri:p.tracking}]}];
+      }else{
+        const data=await api(fetcher,'https://bsky.social/xrpc/com.atproto.repo.uploadBlob',{method:'POST',headers:{...auth(session.accessJwt),'Content-Type':'video/mp4'},body:bytes});
+        must(data.blob?.mimeType==='video/mp4');
+        record.embed={$type:'app.bsky.embed.video',video:data.blob,aspectRatio:{width:9,height:16}};
+      }
+      const created=await call('com.atproto.repo.createRecord',{repo:session.did,collection,rkey,record});
+      must(created.uri==='at://'+session.did+'/'+collection+'/'+rkey);
+      return pending(created.uri);
+    },
+    async confirm({provider_id:id,caption,parent}){
+      const x=(await call('app.bsky.feed.getPosts?uris='+encodeURIComponent(id))).posts?.[0];
+      if(!x||(!parent&&!x.embed?.playlist))return pending(id);
+      must(x.uri===id&&x.record.text===caption&&x.author.did===session.did);
+      return published(id,'https://bsky.app/profile/'+session.handle+'/post/'+id.split('/').at(-1),x.indexedAt);
+    },
+    async stats({provider_id:id}){
+      const x=(await call('app.bsky.feed.getPosts?uris='+encodeURIComponent(id))).posts?.[0];
+      must(x?.uri===id);return {likes:x.likeCount,comments:x.replyCount,shares:x.repostCount};
+    }
+  };
+}

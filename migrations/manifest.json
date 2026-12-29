@@ -120,7 +120,8 @@
     "0113_flashback_daily.sql",
     "0114_flashback_events.sql",
     "0115_patreon_weekly_unregistered_retry.sql",
-    "0116_flashback_standings.sql"
+    "0116_flashback_standings.sql",
+    "0117_short_campaigns.sql"
   ],
   "same_prefix_order": {
     "0037": [
@@ -289,7 +290,8 @@
         "0113_flashback_daily.sql",
         "0114_flashback_events.sql",
         "0115_patreon_weekly_unregistered_retry.sql",
-        "0116_flashback_standings.sql"
+        "0116_flashback_standings.sql",
+        "0117_short_campaigns.sql"
       ]
     },
     "daily-calendar": {
@@ -392,7 +394,8 @@
         "0113_flashback_daily.sql",
         "0114_flashback_events.sql",
         "0115_patreon_weekly_unregistered_retry.sql",
-        "0116_flashback_standings.sql"
+        "0116_flashback_standings.sql",
+        "0117_short_campaigns.sql"
       ]
     },
     "launch-load": {
@@ -470,7 +473,8 @@
         "0113_flashback_daily.sql",
         "0114_flashback_events.sql",
         "0115_patreon_weekly_unregistered_retry.sql",
-        "0116_flashback_standings.sql"
+        "0116_flashback_standings.sql",
+        "0117_short_campaigns.sql"
       ]
     },
     "launch-distributed": {
@@ -550,7 +554,8 @@
         "0113_flashback_daily.sql",
         "0114_flashback_events.sql",
         "0115_patreon_weekly_unregistered_retry.sql",
-        "0116_flashback_standings.sql"
+        "0116_flashback_standings.sql",
+        "0117_short_campaigns.sql"
       ]
     },
     "practice-performance": {
