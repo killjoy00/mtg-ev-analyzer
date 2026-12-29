@@ -35,7 +35,7 @@ function watchStartup() {
   },STARTUP_TIMEOUT_MS);
 }
 try {
-  await import('./bootstrap.mjs?v=78');
+  await import('./bootstrap.mjs?v=79');
   try {sessionStorage.removeItem(key);} catch { /* Storage is optional. */ }
   watchStartup();
 } catch(error) {
