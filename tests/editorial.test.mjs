@@ -252,9 +252,8 @@ assert.match(disclosureRedirect, /rel="canonical" href="https:\/\/packone\.pro\/
 assert.match(disclosureRedirect, /location\.replace\('\/terms\/#advertising-and-affiliates'\)/i);
 const privacy = await readFile('privacy/index.html','utf8');
 assert.match(privacy, /Google advertising is currently disabled on the website/i);
-assert.match(privacy, /from one of our Google ads, the website loads a Google tag/i);
-assert.match(privacy, /We do not send Google your name, email address, picks, or scores/i);
-assert.match(await readFile('mobile/src/nativeEditorial.ts','utf8'), /from one of our Google ads, the website loads a Google tag/i);
+assert.match(privacy, /If you visit from one of our Google ads, we tell Google when you finish your first Daily/);
+assert.match(await readFile('mobile/src/nativeEditorial.ts','utf8'), /If you visit from one of our Google ads, we tell Google when you finish your first Daily/);
 assert.match(privacy, /TCGplayer promotion through Impact affiliate links/i);
 assert.match(privacy, /Google AdMob banner on the Daily home/i);
 assert.match(privacy, /verified Supporter or Elite membership prevents Google ad requests/i);
