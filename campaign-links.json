@@ -18,6 +18,13 @@
     "medium": "social"
   },
   {
+    "slug": "flashback",
+    "destination": "/",
+    "source": "lrcast",
+    "campaign": "flashbacklaunch",
+    "medium": "reddit"
+  },
+  {
     "slug": "mtgarena-startrek",
     "destination": "/?game=draft-run&set=latest&daily=1",
     "source": "reddit",
