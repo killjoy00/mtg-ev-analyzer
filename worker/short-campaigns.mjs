@@ -4,7 +4,7 @@ const parse=value=>typeof value==='string'?JSON.parse(value):value;
 export const overviewSql=`SELECT jsonb_build_object(
  'name',c.name,'created_at',c.created_at,'enabled',c.enabled,'buckets',c.buckets,'paused',c.paused,'checks',c.checks,
  'posts',coalesce((SELECT jsonb_agg(jsonb_build_object(
-    'id',p.delivery,'title',p.title,'bucket',p.bucket,'channel',p.channel,'caption',p.caption,'description',p.description,
+    'id',p.delivery,'clip',p.clip,'title',p.title,'bucket',p.bucket,'channel',p.channel,'caption',p.caption,'description',p.description,
     'source',p.tracking,'due',p.due,'actual',p.actual,'link',p.link,'state',p.state,'ai',p.ai,'held',p.held,
     'approved',p.approved,'diagnostic',p.diagnostic,'checked',p.checked,'samples',
       coalesce((SELECT jsonb_agg(to_jsonb(s)-'delivery') FROM public.pack1_short_samples s WHERE s.delivery=p.delivery),'[]'::jsonb)
@@ -25,8 +25,8 @@ export async function changeShorts(query,b) {
     const where=" WHERE campaign=$1 AND delivery=$2 AND state IN ('planned','failed')";
     if (b.action==='hold'||b.action==='unhold') {
       r=await query('UPDATE public.pack1_short_posts SET held=$3'+where,[...params,b.action==='hold']);
-    } else if (b.action==='approve'&&typeof b.ai==='boolean'&&b.confirmed===true) {
-      r=await query('UPDATE public.pack1_short_posts SET approved=true,ai=$3'+where+' AND due>now() AND due=$4::timestamptz',[...params,b.ai,b.due]);
+    } else if (b.action==='approve'&&typeof b.ai==='boolean'&&b.confirmed===true&&Number.isFinite(Date.parse(b.due))) {
+      r=await query('UPDATE public.pack1_short_posts SET approved=true,ai=$3 WHERE campaign=$1 AND delivery=$2 AND state=\'planned\' AND NOT held AND due>now() AND due=$4::timestamptz',[...params,b.ai,b.due]);
     } else if (b.action==='retry') {
       r=await query("UPDATE public.pack1_short_posts SET state='planned',diagnostic=null,attempt=null,approved=false WHERE campaign=$1 AND delivery=$2 AND state='failed' AND provider_id IS NULL",params);
     } else if (b.action==='move'&&typeof b.due==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:00.000Z$/.test(b.due)&&Number.isFinite(Date.parse(b.due))) {

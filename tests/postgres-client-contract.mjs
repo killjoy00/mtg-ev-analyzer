@@ -639,4 +639,71 @@ try {
     assert.deepEqual(await snapshots(player.playerId),[],'Source records no longer belong to the guest');
     console.log('Real PostgreSQL guest-to-account attribution preservation passed.');
   } finally {await mergeQuery('ROLLBACK');mergeFixture.release();}
+  await firstDailyContract({player,fixtureQuery,request,completedRuns});
 } finally {await pool.end();}
+
+// A new guest finishing their first web Daily gets one stable reference
+// through the real gateway, worker and SQL. Everyone else gets none.
+async function firstDailyContract({player,fixtureQuery,request,completedRuns}) {
+  const {firstDailyConversion,conversionReference}=await import('../worker/first-daily-conversion.mjs');
+  const {query}=await import('../worker/growth-function.js');
+  const template=completedRuns.at(-1);
+  assert.equal((await request('/v1/runs/'+template)).first_daily_conversion,undefined,'A player with an earlier Daily is not new');
+  cookies.clear();memory.clear();memory.set('pack1-player-name-v1','First Daily Tester');
+  const guest=await (await import('../growth-api.mjs?first-daily')).ensurePackSession();assert.notEqual(guest.playerId,player.playerId);
+  const copy=async(owner,changes={})=>{
+    const id=crypto.randomUUID();
+    await fixtureQuery(`INSERT INTO draft_run_sessions SELECT (jsonb_populate_record(s,jsonb_build_object('id',$2::uuid,'player_id',$3::uuid,
+      'daily_account_id',null,'result_persisted_at',null,'completion_platform','web','completion_accepted_at',now(),'created_at',now(),'measurement_qa',false)||$4::jsonb)).*
+      FROM draft_run_sessions s WHERE s.id=$1::uuid`,[template,id,owner,JSON.stringify(changes)]);
+    return id;
+  };
+  const first=await copy(guest.playerId,{environment:'mixed'});
+  const confirmed=await request('/v1/runs/'+first);
+  assert.equal(confirmed.complete,true);
+  assert.equal(confirmed.first_daily_conversion,conversionReference(first));
+  assert.equal((await request('/v1/runs/'+first)).first_daily_conversion,confirmed.first_daily_conversion,'Refresh repeats the same reference');
+  const second=await copy(guest.playerId,{environment:'latest'});
+  assert.equal((await request('/v1/runs/'+second)).first_daily_conversion,undefined,'A second Daily is never a first');
+  assert.equal((await request('/v1/runs/'+first)).first_daily_conversion,confirmed.first_daily_conversion,'The first run stays the only first');
+
+  const saved=async id=>(await fixtureQuery('SELECT * FROM draft_run_sessions WHERE id=$1::uuid',[id])).rows[0];
+  const check=async({changes={},name='Synthetic finisher',prepare,event=true}={})=>{
+    const owner=crypto.randomUUID();
+    await fixtureQuery('INSERT INTO players(id,display_name) VALUES($1::uuid,$2)',[owner,name]);
+    const id=await copy(owner,{result_persisted_at:new Date().toISOString(),...changes});
+    if(event)await fixtureQuery("INSERT INTO analytics_events(player_id,event_name,event_props) VALUES($1::uuid,'daily_completed',jsonb_build_object('run_id',$2::text))",[owner,id]);
+    await prepare?.(owner,id);
+    const row=await saved(id);
+    return firstDailyConversion(query,{...row,practice_filters:row.practice_filters?JSON.parse(row.practice_filters):null});
+  };
+  const account=async(owner,admin=false)=>{
+    const auth=crypto.randomUUID();
+    await fixtureQuery('INSERT INTO neon_auth."user"(id,name,email,"emailVerified") VALUES($1::uuid,$2,$3,true)',[auth,'Fixture','first-'+auth+'@example.invalid']);
+    await fixtureQuery('INSERT INTO account_links(auth_user_id,player_id) VALUES($1::uuid,$2::uuid)',[auth,owner]);
+    if(admin)await fixtureQuery('INSERT INTO pack1_admins(auth_user_id) VALUES($1::uuid)',[auth]);
+    return auth;
+  };
+  const earlier="now()-interval '30 days'";
+  assert.ok(await check(),'The synthetic baseline is eligible');
+  assert.ok(await check({prepare:owner=>account(owner)}),'A new signed-in player is eligible');
+  const excluded={
+    'app completion':{changes:{completion_platform:'ios',completion_native_transport:true}},
+    'QA run':{changes:{measurement_qa:true}},
+    'QA player':{name:'QA browser'},
+    'smoke player':{name:'Production smoke'},
+    'practice':{changes:{day:null}},
+    'old completion':{changes:{completion_accepted_at:new Date(Date.now()-25*3600000).toISOString()}},
+    'unconfirmed completion':{event:false},
+    'admin':{prepare:owner=>account(owner,true)},
+    'earlier event':{prepare:owner=>fixtureQuery(`INSERT INTO analytics_events(player_id,event_name,event_props,created_at) VALUES($1::uuid,'daily_completed','{"run_id":"older"}',${earlier})`,[owner])},
+    'earlier result':{prepare:owner=>fixtureQuery(`INSERT INTO game_results(player_id,set_id,mode,score,grade,is_daily,client_result_id,played_at) VALUES($1::uuid,'mixed','draft_run',80,'B',true,'older',${earlier})`,[owner])},
+    'earlier score':{prepare:owner=>fixtureQuery(`INSERT INTO scores(player_id,challenge_date,set_id,mode,score,grade,selections_json,created_at) VALUES($1::uuid,'2026-01-01','mixed','draft_run',80,'B','[]',${earlier})`,[owner])},
+    'earlier run':{prepare:owner=>copy(owner,{environment:'mixed',day:'2026-01-01',completion_accepted_at:null})},
+    'earlier run on the same account':{prepare:async owner=>{const auth=await account(owner);await copy(player.playerId,{environment:'mixed',day:'2026-01-02',completion_accepted_at:null,daily_account_id:auth});}},
+  };
+  for(const [name,options] of Object.entries(excluded))assert.equal(await check(options),null,name+' is excluded');
+  const abandoned=async owner=>{const id=await copy(owner,{environment:'mixed',day:'2026-01-03',completion_accepted_at:null});await fixtureQuery("UPDATE draft_run_sessions SET answers='[]'::jsonb,score=NULL WHERE id=$1::uuid",[id]);};
+  assert.ok(await check({prepare:abandoned}),'An earlier abandoned run is not a completed Daily');
+  console.log('First Daily conversion eligibility passed: '+Object.keys(excluded).length+' exclusions.');
+}

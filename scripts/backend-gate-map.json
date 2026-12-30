@@ -101,6 +101,7 @@
       "paths": [
         "worker/decision-measurements.mjs",
         "worker/platform-attribution.mjs",
+        "worker/first-daily-conversion.mjs",
         "worker/measurement-admin.mjs",
         "worker/draft-start-timing.mjs",
         "worker/account-achievements.mjs",

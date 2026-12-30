@@ -106,3 +106,39 @@ test('owner checks run before reading private content and the UI cannot enable a
   assert.doesNotMatch(workflow,/PACKONE_DISCORD_WEBHOOK_URLS|upload-artifact|pull_request_target/);
   assert.match(workflow,/github.run_attempt == 1/);
 });
+
+test('withdrawn reviews and incomplete dates cannot authorize a post',async()=>{
+  const review={action:'approve',name:'demo',id:'demo-a-youtube',confirmed:true,ai:false};
+  await assert.rejects(changeShorts(assert.fail,review),{status:409});
+  let checked=false;
+  const query=async(sql,params)=>{
+    assert.match(sql,/state='planned' AND NOT held AND due>now\(\) AND due=\$4/);
+    assert.equal(params[2],false);
+    checked=true;
+    return {rowCount:0};
+  };
+  await assert.rejects(changeShorts(query,{...review,due:sample.due}),{status:409});
+  assert.ok(checked);
+});
+
+test('a visible delivery needs matching media, identity and a reviewed destination',()=>{
+  const bad=demo();
+  bad.campaign=undefined;
+  bad.deliveries[0].key='undefined-a-youtube';
+  assert.throws(()=>prepare(bad));
+  const pair=demo();
+  pair.videos.push({...pair.videos[0],id:'b',master:{...asset,bytes:asset.bytes+1}});
+  pair.deliveries.push({...pair.deliveries[0],video_id:'b',key:'demo-b-youtube'});
+  pair.channel_counts.youtube=pair.video_count=2;
+  assert.throws(()=>prepare(pair));
+  pair.videos[1].master=asset;
+  assert.equal(prepare(pair).rows.length,2);
+});
+
+test('absent cohort fields never count as zero returning players',()=>{
+  const p={bucket:2,state:'published',channel:'discord',samples:[],source:'https://packone.pro/?utm_campaign=test'};
+  const data={buckets:{2:'Group'},posts:[p]};
+  const [g]=grouped(data,'discord',24,[{source:'discord',campaign:'test',cohort_people:1,seven_day_mature:1,seven_day_returned:null}]);
+  assert.equal(g.players,1);
+  assert.equal(g.returned,null);
+});

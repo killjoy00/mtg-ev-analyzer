@@ -12,6 +12,13 @@ if (location.hostname === 'killjoy00.github.io') {
 installClientErrorReporting((name,props)=>import('./retention-events.mjs').then(({trackEvent})=>trackEvent(name,props)));
 
 const params = new URLSearchParams(location.search);
+// Google's tag is only for visitors who arrived from a Google ad in the last
+// week. A blocked or failed import must never affect the game.
+function arrivedFromGoogleAd(){
+  if(['gclid','gbraid','wbraid'].some(key=>params.has(key)))return true;
+  try{return localStorage.getItem('pack1-ad-arrival-v1')!=null;}catch{return false;}
+}
+if(arrivedFromGoogleAd())void import('./arrival-conversion.mjs').then(({installArrivalMeasurement})=>installArrivalMeasurement()).catch(()=>{});
 const resultShare=params.get('ref')==='result_share'&&params.get('game')==='draft-run'&&params.get('daily')==='1';
 const utmSource=acquisitionValue(params.get('utm_source'));
 const campaign=acquisitionValue(params.get('utm_campaign'));
@@ -125,7 +132,7 @@ if (deletionState==='deleted'||deletionState==='deleting') {
   const [home, growth, game] = await Promise.all([
     direct && params.get('game') !== 'draft-run' ? import('./daily-home.mjs?v=49') : null,
     import('./growth.mjs?v=51'),
-    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=64') : null,
+    direct && params.get('game') === 'draft-run' && !params.has('auth') ? import('./draft-run-product.mjs?v=65') : null,
   ]);
   home?.renderDailyHome(null,'checking');
   const identityReady = growth.installGrowthLayer();

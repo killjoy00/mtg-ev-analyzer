@@ -4,15 +4,15 @@ export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const requireValue = ok => { if (!ok) throw Error('Check the private release plan.'); };
 const clean = (s, max) => typeof s === 'string' && s.trim() && s.length <= max && !s.includes('\0');
 const services = ['youtube','instagram','facebook','discord','tiktok','bluesky'];
-const key = /^[a-z0-9-]{1,50}$/;
+const validKey = s => typeof s === 'string' && /^[a-z0-9-]{1,50}$/.test(s);
 
 export function prepare(plan) {
-  requireValue(plan?.enabled === false && key.test(plan.campaign) && plan.timezone === 'America/Chicago');
+  requireValue(plan?.enabled === false && validKey(plan.campaign) && plan.timezone === 'America/Chicago');
   const clips = new Map(plan.videos.map(v => [v.id,v]));
   requireValue(clips.size > 0 && clips.size === plan.videos.length && clips.size === plan.video_count);
   const rows = [], seen = new Set(), assets = new Map();
   for (const v of clips.values()) {
-    requireValue(key.test(v.id) && clean(v.name,150) && Number.isInteger(v.bucket) && v.bucket > 0 && clean(plan.buckets[v.bucket],100));
+    requireValue(validKey(v.id) && clean(v.name,150) && Number.isInteger(v.bucket) && v.bucket > 0 && clean(plan.buckets[v.bucket],100));
   }
   for (const p of plan.deliveries) {
     const v = clips.get(p.video_id), ch = p.channel, id = plan.campaign+'-'+p.video_id+'-'+ch;
@@ -35,6 +35,7 @@ export function prepare(plan) {
     }
     const caption = ch === 'youtube' ? p.title : ['discord','bluesky'].includes(ch) ? p.text : p.caption;
     requireValue(clean(caption, ch === 'bluesky' ? 300 : ch === 'discord' ? 2000 : 2200));
+    requireValue(!assets.has(asset.sha256) || assets.get(asset.sha256) === asset.bytes);
     assets.set(asset.sha256,asset.bytes);
     const row = {delivery:id,clip:v.id,title:v.name,bucket:v.bucket,channel:ch,caption,description:p.description||null,
       tracking:p.tracked_url||null,media_hash:asset.sha256,media_bytes:asset.bytes,due:p.proposed_utc,ai:v.disclosure_review === 'realistic_ai' ? true : null};

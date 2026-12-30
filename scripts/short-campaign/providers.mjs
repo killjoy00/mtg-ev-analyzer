@@ -127,6 +127,8 @@ export function tiktok(env,fetcher=fetch){
   let buffer,lib;
   return {
     async check(){
+      // A Buffer receipt alone cannot establish the actual public timestamp.
+      must(env.SHORTS_TIKTOK_TOKEN);
       lib=await import('../shorts-v2/tiktok.mjs');
       buffer=await lib.bufferTiktok(env.BUFFER_API_KEY,fetcher);
     },
