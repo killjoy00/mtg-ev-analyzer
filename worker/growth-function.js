@@ -3,6 +3,7 @@ import {buildAchievements} from './account-achievements.mjs';
 import {standardGameResultSql} from './custom-practice-stats.mjs';
 import {resultsRoute} from './results-privacy.mjs';
 import {weeklyPublisherRoute} from './weekly-publisher.mjs';
+import {dispatchShortSchedule} from './short-schedule.mjs';
 import {shortCampaignRoute} from './short-campaigns.mjs';
 import {resultsEmailRoute,resultsDeliveryConfiguration} from './results-email-delivery.mjs';
 import { RETIRED_MODES_MESSAGE } from './retired-modes.mjs';
@@ -2623,6 +2624,7 @@ async function route(request) {
     return json(result,result.ok?200:503);
   }
   if (url.pathname === '/internal/account-deletion-maintenance') return handleDeletionMaintenance(request);
+  if (url.pathname === '/internal/short-dispatch') return json(await dispatchShortSchedule(request,{query,readJson}));
   if (url.pathname === '/internal/daily-social-dispatch') return handleDailySocialDispatch(request);
   if (url.pathname === '/internal/site-monitor') return handleSiteMonitor(request);
   if(url.pathname==='/v1/admin/patreon-weekly'||url.pathname==='/v1/weekly-publisher')
@@ -2734,7 +2736,7 @@ async function route(request) {
 
 export default {
   async fetch(request) {
-    const internalMaintenance=new Set(['/internal/account-deletion-maintenance','/internal/account-deletion-maintenance-status','/internal/daily-reminders','/internal/daily-social-dispatch','/internal/site-monitor','/internal/results-email','/internal/google-play-maintenance']).has(new URL(request.url).pathname);
+    const internalMaintenance=new Set(['/internal/account-deletion-maintenance','/internal/account-deletion-maintenance-status','/internal/daily-reminders','/internal/daily-social-dispatch','/internal/short-dispatch','/internal/site-monitor','/internal/results-email','/internal/google-play-maintenance']).has(new URL(request.url).pathname);
     if(!internalMaintenance){const denied=guardIngress(request);if(denied)return denied;}
     try {
       return withCors(await observedRoute(request,'growth',route), request);

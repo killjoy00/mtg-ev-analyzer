@@ -21,3 +21,13 @@ In **Admin → Publishing → Comedy shorts**, choose a specific **Channel** and
 A successful workflow can record a failed channel check. For Facebook, the check matches the Page identity returned by the Page token to the configured Page ID. Instagram has a separate check for a linked professional account.
 
 Keep credentials, account identifiers and private results out of issues, pull requests and logs.
+
+## Automatic scheduling
+
+Use the dedicated Neon schedule `pack1-short-dispatch` on `pack1growth` at `/internal/short-dispatch` every five minutes (`*/5 * * * *` UTC). Enable it separately after the protected backend release. Leave the Daily triggers unchanged.
+
+The scheduler checks the private queue for work. For an enabled campaign with approved future posts it also requests a connection check at startup and every six hours. The publisher accepts each reservation once, for its original mode, on the current main revision. A check cannot deliver a post. The owner can stop a campaign in Admin and resume only future posts. Disabled imports cannot be started this way.
+
+Leave the scheduler timestamp empty on manual runs. The legacy manual and GitHub cron delivery paths still require an explicit repository opt-in. The dedicated schedule uses its own server reservation. An explicit repository stop blocks that path too.
+
+A scheduler check-in confirms contact with the publisher. Review connection status and actual publication receipts separately. To suspend all scheduled processing, disable the dedicated trigger and leave the legacy delivery paths off.

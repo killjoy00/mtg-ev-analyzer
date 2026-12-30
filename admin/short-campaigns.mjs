@@ -50,6 +50,16 @@ function results(report,channel,age,cohorts){
         (clicks?'<td>'+number(g.players)+'</td><td>'+ratio(g.returned,g.mature)+'</td><td>'+ratio(g.three,g.eligible)+'</td>':'')+'</tr>'))+
     '<p class="subpage-help">'+(clicks?'First-time players use the selected Growth period and the first tracked link. Return counts include only players with enough follow-up time.':'Shared profile visits cannot be assigned to a specific short.')+'</p>';
 }
+export function scheduleStatus(r,now=Date.now()){
+  const checks=r.checks||{};
+  if(!r.enabled)return checks.pausedAt?'Campaign stopped':'Posting off';
+  if(checks.schedulerBlocked)return 'Automatic posting blocked';
+  const seen=Date.parse(checks.schedulerSeen);
+  if(!Number.isFinite(seen))return 'Waiting for the scheduler to check in';
+  const stale=now-seen>7*3600000;
+  return (stale?'Scheduler overdue. Last check ':'Scheduler checked in ')+stamp(seen);
+}
+
 export function mountShorts(root,request,mode) {
   if(!root||!request)return;
   let cohorts,reports,index=0,channel=mode==='report'?'youtube':'all',age=168,bucket='',clip='',from='',through='';
@@ -74,8 +84,10 @@ export function mountShorts(root,request,mode) {
       '<label>Through (Central) <input type="date" data-through value="'+esc(through)+'"></label>'+
       (report?'<label>Age <select data-age>'+[[24,'24 hours'],[168,'7 days'],[672,'28 days']].map(([n,s])=>'<option value="'+n+'" '+(age===n?'selected':'')+'>'+s+'</option>').join('')+'</select></label>':'')+
       ctrl('refresh','Refresh')+'</div><div role="status"></div>'+
-      (report?results(selection,channel,age,cohorts):'<p><strong>'+(r.enabled?'Posting enabled':'Posting off')+'</strong> · '+number(new Set(r.posts.map(p=>p.clip)).size)+' shorts · '+number(r.posts.filter(p=>p.channel!=='reply').length)+' posts · '+number(r.posts.filter(p=>p.channel==='reply').length)+' replies. Times shown in Central time.</p>'+
-      (r.enabled?ctrl('stop','Stop campaign'):'<p>Approvals alone cannot start posting.</p>')+
+      (report?results(selection,channel,age,cohorts):'<p><strong>'+esc(scheduleStatus(r))+'</strong> · '+number(new Set(r.posts.map(p=>p.clip)).size)+' shorts · '+number(r.posts.filter(p=>p.channel!=='reply').length)+' posts · '+number(r.posts.filter(p=>p.channel==='reply').length)+' replies. Times shown in Central time.</p>'+
+      (r.enabled?ctrl('stop','Stop campaign'):r.checks?.pausedAt?
+        ctrl('resumeSchedule','Resume future posts')+'<p>Posts that were due while stopped will stay unsent.</p>':
+        '<p>Approvals alone cannot start posting.</p>')+
       (channel==='all'?'':'<p>'+(ready?(ready.ok?'Connection checked':'Connection needs attention')+' · '+esc(stamp(ready.at)):'Connection not checked')+' '+ctrl(r.paused.includes(channel)?'resume':'pause',r.paused.includes(channel)?'Resume channel':'Pause channel')+'</p>')+
       (list.length?publication(r,list):'<p>No posts match these filters.</p>'));
   };
@@ -108,6 +120,7 @@ export function mountShorts(root,request,mode) {
     const action=button.dataset.change,row=button.closest('tr'),msg=root.querySelector('[role=status]');
     if(action==='refresh')return refresh();
     const r=reports[index],body={action,name:r.name,channel,id:row?.dataset.id};
+    if(action==='resumeSchedule')body.pausedAt=r.checks?.pausedAt;
     if(action==='move'){
       const value=row.querySelector('input[type=datetime-local]').value;
       const old=r.posts.find(x=>x.id===body.id).due;

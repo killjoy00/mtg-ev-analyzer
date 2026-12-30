@@ -15,7 +15,15 @@ export async function changeShorts(query,b) {
   if (typeof b?.name!=='string'||!/^[a-z0-9-]{1,50}$/.test(b.name)) invalid();
   let r;
   if(b.action==='stop') {
-    r=await query('UPDATE public.pack1_short_campaigns SET enabled=false WHERE name=$1',[b.name]);
+    r=await query(`UPDATE public.pack1_short_campaigns SET enabled=false,
+      checks=(checks-'schedulerWork')||jsonb_build_object('pausedAt',now())
+      WHERE name=$1 AND enabled`,[b.name]);
+  } else if(b.action==='resumeSchedule'&&typeof b.pausedAt==='string'&&Number.isFinite(Date.parse(b.pausedAt))){
+    // An untouched import can never be started here. Bind to the exact stop
+    // the owner saw and exclude anything that fell due while stopped.
+    r=await query(`UPDATE public.pack1_short_campaigns SET enabled=true,
+      checks=(checks-'pausedAt'-'schedulerSeen'-'schedulerBlocked'-'schedulerWork')||jsonb_build_object('resumeFrom',now())
+      WHERE name=$1 AND NOT enabled AND checks->>'pausedAt'=$2`,[b.name,b.pausedAt]);
   } else if(['pause','resume'].includes(b.action)) {
     if(!['youtube','instagram','facebook','tiktok','bluesky','discord'].includes(b.channel)) invalid();
     r=await query(`UPDATE public.pack1_short_campaigns SET paused=CASE WHEN $3::boolean THEN array_append(array_remove(paused,$2::text),$2) ELSE array_remove(paused,$2::text) END WHERE name=$1`,[b.name,b.channel,b.action==='pause']);

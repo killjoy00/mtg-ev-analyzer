@@ -4,6 +4,7 @@ import {digest} from './plan.mjs';
 export const candidates=`SELECT p.*,parent.provider_id AS parent_id FROM public.pack1_short_posts p
   JOIN public.pack1_short_campaigns c ON c.name=p.campaign LEFT JOIN public.pack1_short_posts parent ON parent.delivery=p.parent
   WHERE c.enabled AND p.approved AND NOT p.held AND p.state='planned' AND p.due<=now() AND p.due>now()-interval '90 minutes'
+   AND p.due>coalesce((c.checks->>'resumeFrom')::timestamptz,'-infinity'::timestamptz)
    AND p.ai IS NOT NULL AND NOT (CASE WHEN p.channel='reply' THEN 'bluesky' ELSE p.channel END = ANY(c.paused))
    AND (p.parent IS NULL OR parent.state='published')`;
 export const claimSql=`UPDATE public.pack1_short_posts p SET state='sending',attempt=$2,checked=now()
