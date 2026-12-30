@@ -52,9 +52,13 @@ export function youtube(env,fetcher=fetch) {
   return {
     async check(){
       channelId=null;
-      token=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_REFRESH_TOKEN,fetchImpl:fetcher});
-      // The existing reporting account is independent of the Daily upload grant.
-      // Require a match before upload. An explicitly pinned ID must also agree.
+      const {SHORTS_YOUTUBE_CLIENT_ID:clientId,SHORTS_YOUTUBE_CLIENT_SECRET:clientSecret,SHORTS_YOUTUBE_REFRESH_TOKEN:refreshToken}=env;
+      configured(clientId&&clientSecret&&refreshToken,'youtube_configuration');
+      token=await youtubeAccessToken({clientId,clientSecret,refreshToken,fetchImpl:fetcher,verifyScopes(scopes){
+        const has=s=>scopes.has('https://www.googleapis.com/auth/'+s);
+        configured(has('youtube.upload')||has('youtube')||has('youtube.force-ssl'),'upload_permission');
+      }});
+      // Independent reporting credentials and any explicit pin must match the uploader.
       let expected=env.SHORTS_YOUTUBE_CHANNEL_ID;
       if(env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN){
         reportToken=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN,fetchImpl:fetcher});
@@ -94,7 +98,8 @@ export function meta(channel,env,fetcher=fetch,delay=sleep){
     async check(){
       configured(numeric(page)&&token&&(!ig||numeric(profile)),'meta_configuration');
       const a=await graph('me?fields='+(ig?'id,instagram_business_account':'id'));
-      must(a.id===page&&(!ig||a.instagram_business_account?.id===profile));
+      configured(a.id===page,'channel_mismatch');
+      if(ig)configured(a.instagram_business_account?.id===profile,'instagram_link');
     },
     async send(p,bytes){
       const ai=String(p.ai);

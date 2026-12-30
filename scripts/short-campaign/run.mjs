@@ -43,7 +43,8 @@ export async function runQueue({query,providers,verifyRevision,live,load=media})
     let reason;
     try{await provider.check();ready.add(name);}catch(e){
       // Never copy request data or provider error messages into the status report.
-      reason=['channel_mismatch','channel_missing','upload_identity_unavailable','meta_configuration'].includes(e?.reason)?e.reason:'connection';
+      reason=['channel_mismatch','channel_missing','upload_identity_unavailable','youtube_configuration',
+        'upload_permission','meta_configuration','instagram_link'].includes(e?.reason)?e.reason:'connection';
     }
     checks[name]={ok:ready.has(name),at:new Date().toISOString(),reason};
   }

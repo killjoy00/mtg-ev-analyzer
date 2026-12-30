@@ -163,12 +163,12 @@ test('channel eligibility comes from the plan, independently of the reporting bu
 });
 
 test('require the uploader and independent reporting channel to agree before a YouTube send',async()=>{
-  const env={PACKONE_YOUTUBE_CLIENT_ID:'id',PACKONE_YOUTUBE_CLIENT_SECRET:'example',PACKONE_YOUTUBE_REFRESH_TOKEN:'upload',
+  const env={SHORTS_YOUTUBE_CLIENT_ID:'id',SHORTS_YOUTUBE_CLIENT_SECRET:'example',SHORTS_YOUTUBE_REFRESH_TOKEN:'upload',
     PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'read',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'example',PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'report'};
   const expected='UC'+'a'.repeat(22);
   let uploader=expected;
   const network=async(url,init)=>{
-    if(url.includes('oauth2.'))return json({access_token:init.body.get('refresh_token')+'-mock-token'});
+    if(url.includes('oauth2.'))return json({access_token:init.body.get('refresh_token')+'-mock-token',scope:'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'});
     if(url.includes('/channels?'))return json({items:[{id:init.headers.Authorization==='Bearer report-mock-token'?expected:uploader}]});
     assert.fail('Unexpected upload');
   };
@@ -180,6 +180,39 @@ test('require the uploader and independent reporting channel to agree before a Y
   await assert.rejects(youtube({...env,SHORTS_YOUTUBE_CHANNEL_ID:uploader},network).check(),{reason:'channel_mismatch'});
   uploader=null;
   await assert.rejects(yt.check(),{reason:'upload_identity_unavailable'});
+});
+
+test('campaign authorization never consumes a Daily upload token or accepts read-only access',async()=>{
+  const workflow=readFileSync('.github/workflows/short-campaigns.yml','utf8');
+  assert.doesNotMatch(workflow,/PACKONE_YOUTUBE_(CLIENT_ID|CLIENT_SECRET|REFRESH_TOKEN)/);
+  const daily={PACKONE_YOUTUBE_CLIENT_ID:'id',PACKONE_YOUTUBE_CLIENT_SECRET:'s',PACKONE_YOUTUBE_REFRESH_TOKEN:'daily'};
+  await assert.rejects(youtube(daily,assert.fail).check(),{reason:'youtube_configuration'});
+  const env={...daily,SHORTS_YOUTUBE_CLIENT_ID:'id2',SHORTS_YOUTUBE_CLIENT_SECRET:'s2',SHORTS_YOUTUBE_REFRESH_TOKEN:'separate'};
+  for(const key of Object.keys(env).filter(k=>k.startsWith('SHORTS_'))){
+    assert.ok(workflow.includes('secrets.'+key+' '));
+    await assert.rejects(youtube({...env,[key]:''},assert.fail).check(),{reason:'youtube_configuration'});
+  }
+  const client=youtube(env,async(url,init)=>{
+    assert.equal(init.body.get('refresh_token'),'separate');
+    return json({access_token:'read-only-placeholder',scope:'https://www.googleapis.com/auth/youtube.readonly'});
+  });
+  await assert.rejects(client.check(),{reason:'upload_permission'});
+  await assert.rejects(client.send(sample,bytes));
+});
+
+test('Meta connection checks require the precise Page and its linked Instagram profile',async()=>{
+  const env={SHORTS_FACEBOOK_PAGE_ID:'10',SHORTS_INSTAGRAM_ID:'20',SHORTS_PAGE_ACCESS_TOKEN:'demo'};
+  let page='10',profile='20';
+  const network=async(url,opts)=>{
+    assert.equal(opts.method??'GET','GET');
+    assert.equal(opts.headers.Authorization,'Bearer demo');
+    return json({id:page,instagram_business_account:profile?{id:profile}:null});
+  };
+  const fb=meta('facebook',env,network),ig=meta('instagram',env,network);
+  await fb.check();await ig.check();
+  for(profile of [null,'21'])await assert.rejects(ig.check(),{reason:'instagram_link'});
+  page='11';profile='20';
+  for(const channel of [fb,ig])await assert.rejects(channel.check(),{reason:'channel_mismatch'});
 });
 
 test('TikTok can verify a public Buffer post without analytics permission and ignores stale metrics',async()=>{

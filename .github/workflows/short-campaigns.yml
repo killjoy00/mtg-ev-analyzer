@@ -33,7 +33,7 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install pinned private storage client
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run == true && vars.SHORTS_RELEASE_ENABLED == 'true')
         run: |
           node .github/scripts/install-wrangler-tool.mjs "$RUNNER_TEMP/short-tools" neon@4.17.4
           echo "$RUNNER_TEMP/short-tools/node_modules/.bin" >> "$GITHUB_PATH"
@@ -46,9 +46,9 @@ jobs:
           PACKONE_SHORTS_DISCORD_WEBHOOK_URL: ${{ secrets.PACKONE_SHORTS_DISCORD_WEBHOOK_URL }}
           SHORTS_DISCORD_CHANNEL_ID: ${{ secrets.SHORTS_DISCORD_CHANNEL_ID }}
           SHORTS_YOUTUBE_CHANNEL_ID: ${{ secrets.SHORTS_YOUTUBE_CHANNEL_ID }}
-          PACKONE_YOUTUBE_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_CLIENT_ID }}
-          PACKONE_YOUTUBE_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_CLIENT_SECRET }}
-          PACKONE_YOUTUBE_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_REFRESH_TOKEN }}
+          SHORTS_YOUTUBE_CLIENT_ID: ${{ secrets.SHORTS_YOUTUBE_CLIENT_ID }}
+          SHORTS_YOUTUBE_CLIENT_SECRET: ${{ secrets.SHORTS_YOUTUBE_CLIENT_SECRET }}
+          SHORTS_YOUTUBE_REFRESH_TOKEN: ${{ secrets.SHORTS_YOUTUBE_REFRESH_TOKEN }}
           PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
           PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
           PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
