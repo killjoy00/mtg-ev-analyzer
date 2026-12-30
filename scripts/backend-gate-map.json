@@ -13,6 +13,7 @@
     "worker/index.js",
     "worker/growth-function.js",
     "worker/short-campaigns.mjs",
+    "worker/short-schedule.mjs",
     "worker/draft-run-function.mjs",
     "worker/request-json.mjs",
     "worker/request-limits.mjs",
