@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {prepare,digest,stage} from '../scripts/short-campaign/plan.mjs';
 import {deliver,settle,snapshot,counts} from '../scripts/short-campaign/queue.mjs';
-import {discord,meta,youtube} from '../scripts/short-campaign/providers.mjs';
+import {discord,meta,youtube,tiktok} from '../scripts/short-campaign/providers.mjs';
 import {runQueue} from '../scripts/short-campaign/run.mjs';
 import {shortCampaignRoute,changeShorts} from '../worker/short-campaigns.mjs';
 import {grouped} from '../admin/short-campaigns.mjs';
@@ -160,4 +160,67 @@ test('channel eligibility comes from the plan, independently of the reporting bu
   assert.ok(!entry.approved);
   post.status='approved';
   assert.throws(()=>prepare(plan));
+});
+
+test('require the uploader and independent reporting channel to agree before a YouTube send',async()=>{
+  const env={PACKONE_YOUTUBE_CLIENT_ID:'id',PACKONE_YOUTUBE_CLIENT_SECRET:'example',PACKONE_YOUTUBE_REFRESH_TOKEN:'upload',
+    PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'read',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'example',PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'report'};
+  const expected='UC'+'a'.repeat(22);
+  let uploader=expected;
+  const network=async(url,init)=>{
+    if(url.includes('oauth2.'))return json({access_token:init.body.get('refresh_token')+'-mock-token'});
+    if(url.includes('/channels?'))return json({items:[{id:init.headers.Authorization==='Bearer report-mock-token'?expected:uploader}]});
+    assert.fail('Unexpected upload');
+  };
+  const yt=youtube(env,network);
+  await yt.check();
+  uploader='UC'+'b'.repeat(22);
+  await assert.rejects(yt.check(),{reason:'channel_mismatch'});
+  await assert.rejects(yt.send(sample,bytes));
+  await assert.rejects(youtube({...env,SHORTS_YOUTUBE_CHANNEL_ID:uploader},network).check(),{reason:'channel_mismatch'});
+  uploader=null;
+  await assert.rejects(yt.check(),{reason:'upload_identity_unavailable'});
+});
+
+test('TikTok can verify a public Buffer post without analytics permission and ignores stale metrics',async()=>{
+  const link='https://www.tiktok.com/@pack.one46/video/123';
+  const actual=new Date(Date.now()-25*3600000).toISOString();
+  const entry={id:'post',status:'sent',externalLink:link,channelId:'channel',sentAt:actual};
+  let matched='channel',observed=actual,visible=false;
+  const provider=tiktok({BUFFER_API_KEY:'example'},async(url,init)=>{
+    if(url.startsWith('https://www.tiktok.com/oembed'))return json({author_url:'https://www.tiktok.com/@'+(visible?'pack.one46':'unknown')});
+    assert.equal(url,'https://api.buffer.com');
+    const {query}=JSON.parse(init.body);
+    if(query.includes('TiktokAccount'))return json({data:{account:{organizations:[{id:'org'}]}}});
+    if(query.includes('TiktokChannels'))return json({data:{channels:[{id:'channel',service:'tiktok',name:'pack.one46'}]}});
+    if(query.includes('TiktokPosts'))return json({data:{posts:{pageInfo:{},edges:[{node:entry}]}}});
+    assert.match(query,/query ShortReceipt/);
+    return json({data:{post:{...entry,channelId:matched,metricsUpdatedAt:observed,metrics:[{type:'views',value:8},{type:'shares',value:0}]}}});
+  });
+  await provider.check();
+  const item={provider_id:entry.id,link,actual,age:24};
+  assert.equal((await provider.confirm(item)).state,'pending');
+  visible=true;
+  assert.deepEqual(await provider.confirm(item),{state:'published',id:entry.id,link,at:actual});
+  assert.equal(await provider.stats(item),null);
+  observed=new Date().toISOString();
+  assert.deepEqual(await provider.stats(item),{views:8,likes:null,shares:null,comments:null});
+  matched='other';
+  await assert.rejects(provider.confirm(item));
+  await assert.rejects(provider.stats(item));
+});
+
+test('private preflight records only known connection diagnostics and never submits a post',async()=>{
+  let checks;
+  const query=async(sql,params)=>{
+    if(params)checks=JSON.parse(params[0]);
+    return {rows:[{}]};
+  };
+  await runQueue({query,live:false,providers:{
+    instagram:meta('instagram',{},assert.fail),
+    youtube:{check:async()=>{throw Object.assign(Error('private provider message'),{reason:'untrusted'});},send:assert.fail}
+  }});
+  assert.equal(checks.instagram.reason,'meta_configuration');
+  assert.equal(checks.youtube.reason,'connection');
+  assert.doesNotMatch(JSON.stringify(checks),/private provider message|untrusted/);
 });

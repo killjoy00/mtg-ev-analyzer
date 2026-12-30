@@ -40,8 +40,12 @@ export async function runQueue({query,providers,verifyRevision,live,load=media})
   if(!plans.length)return;
   const ready=new Set(),checks={};
   for(const [name,provider] of Object.entries(providers)){
-    try{await provider.check();ready.add(name);}catch{ /* Connection details stay private. */ }
-    checks[name]={ok:ready.has(name),at:new Date().toISOString()};
+    let reason;
+    try{await provider.check();ready.add(name);}catch(e){
+      // Never copy request data or provider error messages into the status report.
+      reason=['channel_mismatch','channel_missing','upload_identity_unavailable','meta_configuration'].includes(e?.reason)?e.reason:'connection';
+    }
+    checks[name]={ok:ready.has(name),at:new Date().toISOString(),reason};
   }
   await query('UPDATE public.pack1_short_campaigns SET checks=$1::jsonb',[JSON.stringify(checks)]);
   if(!live)return;
