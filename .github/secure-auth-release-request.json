@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the protected backend and gateway release for #2304 at feb74ea2a6196a0750e4b465aeba60455ffbbaa4. Apply the additive private queue migration and owner-only schedule and reporting routes. Keep short video publishing off. Preserve all current checkout, Daily, Practice, sponsorship, email and reminder settings.",
+  "reason": "Deploy the reviewed private schedule handler and campaign controls from #2314 at ebcd4735979ea5aab1fab9f38522799aae829593. Preserve all current release settings. Register the separate trigger only after production verification.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
