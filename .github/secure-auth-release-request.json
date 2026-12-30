@@ -1,6 +1,6 @@
 {
   "operation": "deploy-secure-auth",
-  "reason": "Owner authorized the protected backend release for first Daily conversion measurement (#2305) at fbece099c184e55c39e0dd5ab92376e2a5ed41ce. Deploy the draft worker change that confirms a player's first completed web Daily and returns a one-way reference. Code deployment only, no new migration. Preserve current release settings, sponsorship delivery and publication schedule. No other rollout or campaign changes.",
+  "reason": "Owner authorized the protected backend and gateway release for #2304 at feb74ea2a6196a0750e4b465aeba60455ffbbaa4. Apply the additive private queue migration and owner-only schedule and reporting routes. Keep short video publishing off. Preserve all current checkout, Daily, Practice, sponsorship, email and reminder settings.",
   "google_play": "checkout",
   "player_daily_selection": "on",
   "player_daily_content": "on"
