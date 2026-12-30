@@ -1,8 +1,8 @@
 import {preferredPeriod,rememberPeriod,calibrationMarkup} from './analytics-reports.mjs?v=1';
 import {renderPatreonPublishing} from './patreon-publishing.mjs?v=20261211-admin-redesign';
 import {renderPlayers} from './players.mjs?v=20261214-flashback';
-import {renderGrowth} from './growth.mjs?v=20261214-flashback';
-import {renderPublishing} from './publishing.mjs?v=20261211-analytics';
+import {renderGrowth} from './growth.mjs?v=20261229-shorts';
+import {renderPublishing} from './publishing.mjs?v=20261229-shorts';
 import {renderOverview,adminArea,ADMIN_AREAS} from './overview.mjs?v=20261219-analytics';
 import {renderCorpus} from './corpus.mjs?v=20261214-flashback';
 import {renderUsers} from './users.mjs?v=20261207-custom-practice';
@@ -321,7 +321,7 @@ async function load() {
     if(area==='overview'){await renderOverview(root,authorizedRequest,{role:access.role,isCurrent:()=>loadId===deferredLoad,onRefresh:()=>void load(),onAccessError:error=>{if(loadId!==deferredLoad)return;++deferredLoad;if(error?.status===401)login('Your session expired. Sign in again to continue.');else if(error?.status===403)denied(session?.user);},serviceRelease:adminRelease,sponsorships:access.sponsorships===true});return;}
     if(area==='patreon'){if(access.role!=='owner'){denied(session?.user);return;}await renderPatreonPublishing(root,{ownerRequest:authorizedGrowthRequest});return;}
     if(area==='players'){await renderPlayers(root,authorizedRequest);return;}
-    if(area==='growth'){await renderGrowth(root,authorizedRequest,{sponsorships:access.role==='owner'&&access.sponsorships===true});return;}
+    if(area==='growth'){await renderGrowth(root,authorizedRequest,{shortsRequest:access.role==='owner'?authorizedGrowthRequest:null,sponsorships:access.role==='owner'&&access.sponsorships===true});return;}
     if(area==='publishing'){await renderPublishing(root,authorizedRequest,authorizedGrowthRequest,{owner:access.role==='owner'});return;}
     if(area==='reports'){await renderPlayerReports(root,authorizedRequest);return;}
     if(area==='corpus'){await renderCorpus(root,authorizedRequest);return;}

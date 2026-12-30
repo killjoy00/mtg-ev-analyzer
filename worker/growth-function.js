@@ -3,6 +3,7 @@ import {buildAchievements} from './account-achievements.mjs';
 import {standardGameResultSql} from './custom-practice-stats.mjs';
 import {resultsRoute} from './results-privacy.mjs';
 import {weeklyPublisherRoute} from './weekly-publisher.mjs';
+import {shortCampaignRoute} from './short-campaigns.mjs';
 import {resultsEmailRoute,resultsDeliveryConfiguration} from './results-email-delivery.mjs';
 import { RETIRED_MODES_MESSAGE } from './retired-modes.mjs';
 import {observedRoute,tagBackendResponse,observedDatabaseCall} from './backend-diagnostics.mjs';
@@ -2626,6 +2627,7 @@ async function route(request) {
   if (url.pathname === '/internal/site-monitor') return handleSiteMonitor(request);
   if(url.pathname==='/v1/admin/patreon-weekly'||url.pathname==='/v1/weekly-publisher')
     return weeklyPublisherRoute(request,{query,json,readJson,authAdmin:adminAccountIdentity});
+  if (url.pathname === '/v1/admin/short-campaigns')return shortCampaignRoute(request,{query,json,readJson,authAdmin:adminAccountIdentity});
   if (url.pathname === '/internal/results-email'||url.pathname === '/v1/admin/results-campaigns')
     return resultsEmailRoute(request,{query,json,readJson,authAdmin:adminAccountIdentity,trigger:verifyNeonScheduleTrigger});
   if (url.pathname === '/internal/account-deletion-maintenance-status') return handleDeletionMaintenanceStatus(request);

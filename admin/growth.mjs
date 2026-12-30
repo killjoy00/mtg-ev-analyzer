@@ -1,3 +1,4 @@
+import {mountShorts} from './short-campaigns.mjs?v=1';
 import {acquisitionSourceMarkup,registrationActivationMarkup,reportPeriod,rememberPeriod} from './analytics-reports.mjs?v=1';
 import {renderSponsorInventory} from './overview.mjs?v=20261219-analytics';
 // Read-only marketing report; excludes account emails and exact player identities.
@@ -31,7 +32,7 @@ export function membershipPlatformMarkup(data){
     '<p class="subpage-help">First offer per existing identity in the period, followed for seven full days on any platform. Provider observations can be reactivations, restores, replacements or inactive subscriptions; they are not new paid subscriptions or attributable sales. Apple and Google Play Sandbox are excluded. Unknown remains visible.</p>';
 }
 
-export async function renderGrowth(root,request,{sponsorships=false}={}){
+export async function renderGrowth(root,request,{sponsorships=false,shortsRequest=null}={}){
   let generation=0;
   root.innerHTML='<section class="admin-growth">'+
     '<header class="subpage-heading"><h1>Marketing &amp; Growth</h1></header>'+
@@ -45,9 +46,11 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
     '<section class="subpage-section"><details class="admin-method" id="growth-share-details"><summary>Sharing and referrals</summary><label>Daily type <select id="growth-share-environment"><option value="all">All Dailies</option><option value="mixed">Regular</option><option value="powered-cube">Powered Cube</option><option value="latest">Latest Set</option></select></label><div id="growth-share-report">Open this report to load sharing results.</div></details></section>'+
     '<section class="subpage-section"><details class="admin-method" id="growth-membership-details"><summary>Membership activity by platform</summary><div id="growth-membership-report">Open to load membership activity.</div></details></section>'+
     (sponsorships?'<p class="admin-quick-links"><a href="?area=sponsorships">Sponsorship inventory</a></p>':'<div id="growth-sponsor-inventory"></div>')+
+    (shortsRequest?'<section class="subpage-section"><h2>Comedy results</h2><div id="short-report">Loading results…</div></section>':'')+
     '<section class="subpage-section"><h2>YouTube Shorts</h2><div id="growth-youtube">Loading Shorts…</div></section>'+
     '<details class="admin-method"><summary>What is not counted</summary><p>Only visits recorded by Pack One appear here. App-store installs and untracked clicks are not included.</p></details>'+
     '</section>';
+  const reportShorts=shortsRequest?mountShorts(root.querySelector('#short-report'),shortsRequest,'report'):null;
   if(!sponsorships)renderSponsorInventory(root.querySelector('#growth-sponsor-inventory'),request);
   const period=root.querySelector('#growth-days');period.value=String(reportPeriod());
   const quality=root.querySelector('#growth-source-quality'),registration=root.querySelector('#growth-registration');
@@ -93,6 +96,7 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
   };
   const load=async()=>{
     const serial=++generation,{from,to}=range(Number(root.querySelector('#growth-days').value)),qs=new URLSearchParams({from,to});
+    reportShorts?.(undefined);
     comparisons=null;quality.textContent='Loading acquisition cohorts…';registration.textContent='Loading account follow-up…';
     coverage.textContent='Checking campaign coverage…';
     sum.textContent='Loading campaign activity…';sourcePanel.textContent='Loading campaigns…';
@@ -106,6 +110,7 @@ export async function renderGrowth(root,request,{sponsorships=false}={}){
     const retention=request('/v1/admin/measurements/habits?'+qs+'&activation=1').then(habits=>{
       if(!active())return;
       cohorts=habits?.habit_metrics?.cohorts;
+      reportShorts?.(cohorts);
       quality.innerHTML=acquisitionSourceMarkup(cohorts);
       registration.innerHTML=registrationActivationMarkup(habits?.habit_metrics?.activation);
       update();

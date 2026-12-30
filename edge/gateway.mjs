@@ -75,6 +75,7 @@ export function adminPath(path,method) {
 
 export function adminGrowthPath(path,method,mode) {
   if(mode!=='production')return false;
+  if(path==='/v1/admin/short-campaigns'&&['GET','POST'].includes(method))return true;
   if(path==='/v1/admin/results'&&['GET','PATCH'].includes(method))return true;
   if(path==='/v1/admin/results-campaigns'&&['GET','POST','PATCH'].includes(method))return true;
   if(path==='/v1/admin/patreon-weekly'&&['GET','POST'].includes(method))return true;

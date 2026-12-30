@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {prepare,digest,stage} from '../scripts/short-campaign/plan.mjs';
+import {deliver,settle,snapshot,counts} from '../scripts/short-campaign/queue.mjs';
+import {discord,meta,youtube} from '../scripts/short-campaign/providers.mjs';
+import {runQueue} from '../scripts/short-campaign/run.mjs';
+import {shortCampaignRoute,changeShorts} from '../worker/short-campaigns.mjs';
+import {grouped} from '../admin/short-campaigns.mjs';
+
+const bytes=Buffer.from('mock video');
+const asset={sha256:digest(bytes),bytes:bytes.length};
+const demo=()=>({campaign:'demo',enabled:false,timezone:'America/Chicago',video_count:1,buckets:{2:'Example'},channel_counts:{youtube:1},
+  videos:[{name:'Test clip',id:'a',bucket:2,master:asset}],
+  deliveries:[{key:'demo-a-youtube',video_id:'a',bucket:2,status:'planned',media:'master',channel:'youtube',title:'Test clip',description:'Test description',
+    proposed_local:'2027-03-15T18:00:00-05:00',proposed_utc:'2027-03-15T23:00:00Z'}]});
+const sample={...prepare(demo()).rows[0],state:'planned',approved:true,ai:true};
+const json=value=>new Response(JSON.stringify(value));
+
+test('import defaults to disabled and checks the Central clock including DST',async()=>{
+  assert.equal(prepare(demo()).rows[0].ai,null);
+  const a=demo();a.enabled=true;assert.throws(()=>prepare(a));
+  const b=demo();b.deliveries[0].proposed_local='2027-03-15T17:00:00-06:00';assert.throws(()=>prepare(b));
+  const c=demo();c.deliveries.push(c.deliveries[0]);assert.throws(()=>prepare(c));
+  const d=demo();d.deliveries[0].bucket=3;assert.throws(()=>prepare(d));
+  assert.equal(await stage(async()=>({rows:[{added:0,manifest_hash:prepare(demo()).hash}]}),demo()),'unchanged');
+});
+test('private channel checks cannot dispatch a post',async()=>{
+  let n=0;
+  await runQueue({live:false,query:async()=>({rows:[{}]}),providers:{discord:{check:async()=>{n++;},send:assert.fail}}});
+  assert.equal(n,1);
+  assert.equal(await deliver(sample,{query:assert.fail}),'preview');
+  for(const p of [{approved:false},{held:true},{state:'sending'},{ai:null}])assert.equal(await deliver({...sample,...p},{live:true,provider:{},media:assert.fail}),'blocked');
+});
+test('one claim, one send, uncertain outcomes stop without retry',async()=>{
+  let claimed=false,calls=0,result;
+  const query=async(sql,params)=>{
+    if(sql.includes("SET state='sending'")){if(claimed)return {rows:[]};claimed=true;}
+    else result=params[2];
+    return {rows:[{}]};
+  };
+  const task={query,live:true,provider:{check:async()=>{},send:async()=>{calls++;throw Error('timeout');}},media:async()=>bytes,verifyRevision:async()=>{}};
+  await assert.rejects(deliver(sample,{...task,media:async()=>Buffer.from('substitution')}));
+  await assert.rejects(deliver(sample,{...task,verifyRevision:async()=>{throw Error('stale');}}));
+  await Promise.all([deliver(sample,task),deliver(sample,task)]);
+  assert.equal(calls,1);assert.equal(result,'review');
+  assert.equal(await settle(query,'test','attempt',{state:'published',id:'123'}),'review');
+  assert.equal(await settle(query,'test','attempt',{state:'pending',id:'123'}),'pending');
+});
+test('Discord refuses the partner list, verifies the private destination and suppresses mentions',async()=>{
+  const hook='https://discord.com/api/webhooks/1/example';
+  const network=async(url,init)=>{
+    if(!init.method)return json({id:'1',type:1,channel_id:'2',guild_id:'3'});
+    assert.equal(url,hook+'?wait=true');
+    assert.deepEqual(JSON.parse(init.body.get('payload_json')).allowed_mentions,{parse:[]});
+    return json({id:'4',webhook_id:'1',channel_id:'2',timestamp:new Date().toISOString(),attachments:[{size:bytes.length}]});
+  };
+  await assert.rejects(discord({PACKONE_DISCORD_WEBHOOK_URLS:hook},assert.fail).check());
+  await assert.rejects(discord({PACKONE_SHORTS_DISCORD_WEBHOOK_URL:hook,SHORTS_DISCORD_CHANNEL_ID:'5'},network).check());
+  const d=discord({PACKONE_SHORTS_DISCORD_WEBHOOK_URL:hook},network);
+  await d.check();assert.equal((await d.send(sample,bytes)).id,'4');
+});
+test('Meta verifies the linked Page and discloses AI on both reel formats',async()=>{
+  const env={SHORTS_FACEBOOK_PAGE_ID:'7',SHORTS_INSTAGRAM_ID:'8',SHORTS_PAGE_ACCESS_TOKEN:'test'};
+  for(const ch of ['instagram','facebook']){
+    let flagged=false;
+    const provider=meta(ch,env,async(url,init)=>{
+      if(url.includes('/me?'))return json({id:'7',instagram_business_account:{id:'8'}});
+      if(url.includes('rupload.facebook.com'))return json({success:true});
+      if(init.body?.get('is_ai_generated')==='true')flagged=true;
+      if(url.endsWith('/media'))return json({id:'9'});
+      if(url.includes('status_code'))return json({status_code:'FINISHED'});
+      if(url.endsWith('media_publish'))return json({id:'10'});
+      if(init.body.get('upload_phase')==='start')return json({video_id:'10',upload_url:'https://rupload.facebook.com/video-upload/10'});
+      return json({success:true});
+    },async()=>{});
+    await provider.check();assert.deepEqual(await provider.send(sample,bytes),{state:'pending',id:'10'});assert.ok(flagged);
+  }
+  await assert.rejects(meta('instagram',env,async()=>json({id:'7',instagram_business_account:{id:'9'}})).check());
+  await assert.rejects(youtube({},assert.fail).check());
+});
+test('views of zero, unavailable and late values stay distinct across channel, age and bucket',async()=>{
+  const posts=[0,4,8,null].map(views=>({bucket:2,state:'published',channel:'youtube',samples:[{age:24,views}]}));
+  posts.push({...posts[0],samples:[{age:24,views:999,reason:'late'},{age:168,views:333}]},{...posts[1],channel:'facebook'});
+  const [a,b]=grouped({buckets:{2:'A',3:'B'},posts},'youtube',24);
+  assert.deepEqual(a.metrics[0],{n:3,value:4});assert.equal(b.published,0);assert.equal(b.metrics[0],null);
+  assert.deepEqual(counts({views:'0',likes:null,comments:-1,shares:''}),[0,null,null,null]);
+  let rec;
+  await snapshot(async(q,p)=>{rec=p;return {rowCount:1};},{age:24,actual:'2027-03-13T18:00:00Z'},{views:0},'youtube',new Date('2027-03-14T21:00:00Z'));
+  assert.equal(rec[8],'late');
+});
+test('attribution only follows published tagged links, with a separate reply receipt',()=>{
+  const p={bucket:2,state:'published',channel:'bluesky',samples:[],source:'https://packone.pro/?utm_campaign=example'};
+  const data={buckets:{2:'Group'},posts:[p]};
+  const cohorts=[{source:'bluesky',campaign:'example',cohort_people:5},{source:'instagram',campaign:'example',cohort_people:50}];
+  assert.equal(grouped(data,'bluesky',24,cohorts)[0].players,null);
+  data.posts.push({...p,channel:'reply'});
+  assert.equal(grouped(data,'bluesky',24,cohorts)[0].players,5);
+});
+test('owner checks run before reading private content and the UI cannot enable a release',async()=>{
+  const res=await shortCampaignRoute({method:'POST'},{json:(body,status)=>({body,status}),readJson:assert.fail,authAdmin:async(r,o)=>{assert.ok(o.mutation);return {user_id:'demo'};},query:async()=>({rows:[]})});
+  assert.equal(res.status,403);
+  await assert.rejects(changeShorts(assert.fail,{name:'demo',action:'enable'}));
+  await assert.rejects(changeShorts(assert.fail,{name:'demo',id:'demo-a-youtube',action:'approve',ai:true}));
+  const workflow=readFileSync('.github/workflows/short-campaigns.yml','utf8');
+  assert.doesNotMatch(workflow,/PACKONE_DISCORD_WEBHOOK_URLS|upload-artifact|pull_request_target/);
+  assert.match(workflow,/github.run_attempt == 1/);
+});
+
+test('withdrawn reviews and incomplete dates cannot authorize a post',async()=>{
+  const review={action:'approve',name:'demo',id:'demo-a-youtube',confirmed:true,ai:false};
+  await assert.rejects(changeShorts(assert.fail,review),{status:409});
+  let checked=false;
+  const query=async(sql,params)=>{
+    assert.match(sql,/state='planned' AND NOT held AND due>now\(\) AND due=\$4/);
+    assert.equal(params[2],false);
+    checked=true;
+    return {rowCount:0};
+  };
+  await assert.rejects(changeShorts(query,{...review,due:sample.due}),{status:409});
+  assert.ok(checked);
+});
+
+test('a visible delivery needs matching media, identity and a reviewed destination',()=>{
+  const bad=demo();
+  bad.campaign=undefined;
+  bad.deliveries[0].key='undefined-a-youtube';
+  assert.throws(()=>prepare(bad));
+  const pair=demo();
+  pair.videos.push({...pair.videos[0],id:'b',master:{...asset,bytes:asset.bytes+1}});
+  pair.deliveries.push({...pair.deliveries[0],video_id:'b',key:'demo-b-youtube'});
+  pair.channel_counts.youtube=pair.video_count=2;
+  assert.throws(()=>prepare(pair));
+  pair.videos[1].master=asset;
+  assert.equal(prepare(pair).rows.length,2);
+});
+
+test('absent cohort fields never count as zero returning players',()=>{
+  const p={bucket:2,state:'published',channel:'discord',samples:[],source:'https://packone.pro/?utm_campaign=test'};
+  const data={buckets:{2:'Group'},posts:[p]};
+  const [g]=grouped(data,'discord',24,[{source:'discord',campaign:'test',cohort_people:1,seven_day_mature:1,seven_day_returned:null}]);
+  assert.equal(g.players,1);
+  assert.equal(g.returned,null);
+});
