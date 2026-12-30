@@ -390,6 +390,24 @@ jobs:
           TIKTOK_SOURCE: ${{ steps.publish.outputs.youtube == 'posted' && 'artifacts/social-motion-daily' || format('artifacts/short-original/{0}', steps.day.outputs.day) }}
         run: node scripts/shorts-v2/tiktok.mjs publish
 
+      # Observe only a new public upload. Failure cannot change the Daily or trigger a retry.
+      - name: Check destination of the completed YouTube upload
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' && steps.publish.outputs.youtube == 'posted' && steps.publish.outputs.youtube_public_id != '' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          DAILY_PUBLIC_VIDEO: ${{ steps.publish.outputs.youtube_public_id }}
+          PACKONE_YOUTUBE_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_CLIENT_ID }}
+          PACKONE_YOUTUBE_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_REFRESH_TOKEN }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID }}
+          PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET }}
+          PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN: ${{ secrets.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN }}
+          SHORTS_YOUTUBE_CHANNEL_ID: ${{ secrets.SHORTS_YOUTUBE_CHANNEL_ID }}
+          OWN_UPLOADER: ${{ (secrets.SHORTS_YOUTUBE_CLIENT_ID != '' || secrets.SHORTS_YOUTUBE_CLIENT_SECRET != '' || secrets.SHORTS_YOUTUBE_REFRESH_TOKEN != '') && 'true' || 'false' }}
+        run: node scripts/short-campaign/run.mjs verify-daily
+
   tiktok-check:
     # Owner readback only. Sends no posts and changes nothing.
     if: >-

@@ -262,7 +262,7 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
     metadata.snippet.description=youtube.description+'\n\n'+FAN_CONTENT_NOTICE;
     try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata:creditedYoutubeMetadata(metadata,sponsor)});}
     catch(e){if(e.refused)await receipts.markFailed(slot,key,claim).catch(()=>{});throw e;}
-    await onYoutube('posted'); // These exact bytes are now the edition's original.
+    await onYoutube('posted',posted.visibility==='public'?posted.id:null);
     const verified=posted.visibility==='public'&&(!paid||posted.paid_promotion===true);
     await receipts.markPosted(slot,key,claim,verified?fingerprint:null);
     if(socialCreditFor(sponsor,'youtube')&&posted.paid_promotion!==true)throw Error('YouTube did not verify the paid-promotion declaration; receipt retained to prevent duplicate upload.');
@@ -334,8 +334,9 @@ async function cli(){
   }
   catch(error){if(sponsor)throw Error('Sponsored motion media failed its rendering or layout validation.');throw error;}
  }
- if(mode==='publish')return publishMotion({onYoutube:async status=>{
-  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'youtube='+status+'\n');
+ if(mode==='publish')return publishMotion({onYoutube:async (status,video)=>{
+  const receipt=status==='posted'&&/^[\w-]{11}$/.test(video)?'youtube_public_id='+video+'\n':'';
+  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'youtube='+status+'\n'+receipt);
  }});
  if(mode==='reveal')return revealMotion();
  throw Error('Unknown motion publisher mode');
