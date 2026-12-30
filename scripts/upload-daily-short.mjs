@@ -57,7 +57,7 @@ export async function youtubeReceipt({token,day}) {
     },
   };
 }
-export async function youtubeAccessToken({clientId,clientSecret,refreshToken,fetchImpl=fetch}) {
+export async function youtubeAccessToken({clientId,clientSecret,refreshToken,fetchImpl=fetch,verifyScopes}) {
   if(!clientId||!clientSecret||!refreshToken)throw Error('YouTube OAuth credentials are incomplete.');
   const response=await fetchImpl('https://oauth2.googleapis.com/token',{
     method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},
@@ -67,6 +67,7 @@ export async function youtubeAccessToken({clientId,clientSecret,refreshToken,fet
   const json=await readJson(response,'YouTube OAuth refresh');
   if(typeof json.access_token!=='string'||json.access_token.length<10)
     throw Error('YouTube OAuth did not issue an access token.');
+  if(verifyScopes)verifyScopes(new Set(String(json.scope??'').split(/\s+/)));
   return json.access_token;
 }
 export function checkedUploadLocation(value) {
