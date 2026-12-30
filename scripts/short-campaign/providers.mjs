@@ -1,4 +1,5 @@
 import {setTimeout as sleep} from 'node:timers/promises';
+import {createHmac,timingSafeEqual} from 'node:crypto';
 import {youtubeAccessToken,uploadVideo} from '../upload-daily-short.mjs';
 import {digest} from './plan.mjs';
 
@@ -36,13 +37,44 @@ export function discord(env,fetcher=fetch) {
   };
 }
 
-export function youtube(env,fetcher=fetch) {
+async function identify(fetcher,accessToken){
+  const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true',{headers:auth(accessToken)});
+  must(r.items?.length===1&&/^UC[\w-]{22}$/.test(r.items[0].id));
+  return r.items[0].id;
+}
+async function reportingAccount(env,fetcher){
+  const token=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN,fetchImpl:fetcher});
+  const id=await identify(fetcher,token);
+  configured(!env.SHORTS_YOUTUBE_CHANNEL_ID||env.SHORTS_YOUTUBE_CHANNEL_ID===id,'channel_mismatch');
+  return {id,token};
+}
+// A Daily grant with just youtube.upload cannot call channels.list. Bind a
+// short-lived confirmation to that exact grant and the independent channel.
+// The private record contains no OAuth credentials, video or channel IDs.
+function dailyTag(env,channel,at){
+  must(env.PACKONE_YOUTUBE_CLIENT_ID&&env.PACKONE_YOUTUBE_REFRESH_TOKEN);
+  return createHmac('sha256',env.PACKONE_YOUTUBE_REFRESH_TOKEN)
+    .update(JSON.stringify(['daily-youtube-owner-v1',env.PACKONE_YOUTUBE_CLIENT_ID,channel,at])).digest();
+}
+export async function dailyReceipt(env,fetcher=fetch,now=Date.now()){
+  const video=env.DAILY_PUBLIC_VIDEO;
+  must(typeof video==='string'&&/^[\w-]{11}$/.test(video));
+  const {id,token}=await reportingAccount(env,fetcher);
+  const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/videos?part=status,snippet&id='+video,{headers:auth(token)});
+  const v=r.items?.[0];
+  must(r.items?.length===1&&v.id===video&&v.status?.privacyStatus==='public'&&['uploaded','processed'].includes(v.status.uploadStatus));
+  configured(v.snippet?.channelId===id,'channel_mismatch');
+  const age=now-Date.parse(v.snippet.publishedAt);
+  must(age>=-60000&&age<=3600000);
+  return {at:now,tag:dailyTag(env,id,now).toString('hex')};
+}
+function matchesDaily(env,id,proof){
+  const age=Date.now()-proof?.at;
+  return Number.isSafeInteger(proof?.at)&&age>=0&&age<72*3600000&&/^[a-f0-9]{64}$/.test(proof.tag)&&
+    timingSafeEqual(dailyTag(env,id,proof.at),Buffer.from(proof.tag,'hex'));
+}
+export function youtube(env,fetcher=fetch,readReceipt=async()=>null) {
   let token,reportToken,channelId;
-  const identify=async accessToken=>{
-    const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true',{headers:auth(accessToken)});
-    must(r.items?.length===1&&/^UC[\w-]{22}$/.test(r.items[0].id));
-    return r.items[0].id;
-  };
   const read=async id=>{
     must(/^[\w-]{11}$/.test(id));
     const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/videos?part=status,snippet,statistics&id='+id,{headers:auth(reportToken)});
@@ -52,25 +84,33 @@ export function youtube(env,fetcher=fetch) {
   return {
     async check(){
       channelId=null;
-      const {SHORTS_YOUTUBE_CLIENT_ID:clientId,SHORTS_YOUTUBE_CLIENT_SECRET:clientSecret,SHORTS_YOUTUBE_REFRESH_TOKEN:refreshToken}=env;
+      const shared=!(env.SHORTS_YOUTUBE_CLIENT_ID||env.SHORTS_YOUTUBE_CLIENT_SECRET||env.SHORTS_YOUTUBE_REFRESH_TOKEN);
+      const prefix=shared?'PACKONE_YOUTUBE_':'SHORTS_YOUTUBE_';
+      const clientId=env[prefix+'CLIENT_ID'],clientSecret=env[prefix+'CLIENT_SECRET'],refreshToken=env[prefix+'REFRESH_TOKEN'];
       configured(clientId&&clientSecret&&refreshToken,'youtube_configuration');
+      if(shared)configured(env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN,'channel_missing');
+      let uploadOnly=false;
       token=await youtubeAccessToken({clientId,clientSecret,refreshToken,fetchImpl:fetcher,verifyScopes(scopes){
         const has=s=>scopes.has('https://www.googleapis.com/auth/'+s);
         configured(has('youtube.upload')||has('youtube')||has('youtube.force-ssl'),'upload_permission');
+        uploadOnly=!has('youtube.readonly')&&!has('youtube')&&!has('youtube.force-ssl')&&!has('youtubepartner');
       }});
       // Independent reporting credentials and any explicit pin must match the uploader.
       let expected=env.SHORTS_YOUTUBE_CHANNEL_ID;
       if(env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN){
-        reportToken=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN,fetchImpl:fetcher});
-        const reporter=await identify(reportToken);
-        configured(!expected||expected===reporter,'channel_mismatch');
-        expected=reporter;
+        const reporter=await reportingAccount(env,fetcher);
+        reportToken=reporter.token;
+        expected=reporter.id;
       }else reportToken=token;
       configured(expected,'channel_missing');
-      const owner=await identify(token).catch(()=>null);
-      configured(owner,'upload_identity_unavailable');
-      configured(owner===expected,'channel_mismatch');
-      channelId=owner;
+      if(shared&&uploadOnly){
+        configured(matchesDaily(env,expected,await readReceipt()),'daily_confirmation_due');
+      }else{
+        const owner=await identify(fetcher,token).catch(()=>null);
+        configured(owner,'upload_identity_unavailable');
+        configured(owner===expected,'channel_mismatch');
+      }
+      channelId=expected;
     },
     async send(p,bytes){
       must(channelId);

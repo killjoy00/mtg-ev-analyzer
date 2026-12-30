@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {prepare,digest,stage} from '../scripts/short-campaign/plan.mjs';
 import {deliver,settle,snapshot,counts} from '../scripts/short-campaign/queue.mjs';
 import {discord,meta,youtube,tiktok} from '../scripts/short-campaign/providers.mjs';
-import {runQueue} from '../scripts/short-campaign/run.mjs';
+import {runQueue,verifyDaily} from '../scripts/short-campaign/run.mjs';
 import {shortCampaignRoute,changeShorts} from '../worker/short-campaigns.mjs';
 import {grouped} from '../admin/short-campaigns.mjs';
 
@@ -182,11 +182,10 @@ test('require the uploader and independent reporting channel to agree before a Y
   await assert.rejects(yt.check(),{reason:'upload_identity_unavailable'});
 });
 
-test('campaign authorization never consumes a Daily upload token or accepts read-only access',async()=>{
+test('separate uploader settings never mix with Daily credentials or accept read-only access',async()=>{
   const workflow=readFileSync('.github/workflows/short-campaigns.yml','utf8');
-  assert.doesNotMatch(workflow,/PACKONE_YOUTUBE_(CLIENT_ID|CLIENT_SECRET|REFRESH_TOKEN)/);
   const daily={PACKONE_YOUTUBE_CLIENT_ID:'id',PACKONE_YOUTUBE_CLIENT_SECRET:'s',PACKONE_YOUTUBE_REFRESH_TOKEN:'daily'};
-  await assert.rejects(youtube(daily,assert.fail).check(),{reason:'youtube_configuration'});
+  await assert.rejects(youtube(daily,assert.fail).check(),{reason:'channel_missing'});
   const env={...daily,SHORTS_YOUTUBE_CLIENT_ID:'id2',SHORTS_YOUTUBE_CLIENT_SECRET:'s2',SHORTS_YOUTUBE_REFRESH_TOKEN:'separate'};
   for(const key of Object.keys(env).filter(k=>k.startsWith('SHORTS_'))){
     assert.ok(workflow.includes('secrets.'+key+' '));
@@ -198,6 +197,55 @@ test('campaign authorization never consumes a Daily upload token or accepts read
   });
   await assert.rejects(client.check(),{reason:'upload_permission'});
   await assert.rejects(client.send(sample,bytes));
+});
+
+test('the exact upload-only grant can reuse a fresh independently confirmed Daily destination',async()=>{
+  const env={PACKONE_YOUTUBE_CLIENT_ID:'id',PACKONE_YOUTUBE_CLIENT_SECRET:'s',PACKONE_YOUTUBE_REFRESH_TOKEN:'daily',
+    PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID:'report',PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET:'demo',PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN:'independent',
+    GITHUB_JOB:'motion',GITHUB_EVENT_NAME:'schedule',OWN_UPLOADER:'false',DAILY_PUBLIC_VIDEO:'abcdef12345'};
+  const id='UC'+'a'.repeat(22),other='UC'+'b'.repeat(22);
+  const video={id:env.DAILY_PUBLIC_VIDEO,status:{privacyStatus:'public',uploadStatus:'processed'},snippet:{channelId:id,publishedAt:new Date().toISOString()}};
+  let reporter=id,record=null;
+  const fetcher=async(url,init)=>{
+    if(url==='https://oauth2.googleapis.com/token'){
+      const grant=init.body.get('refresh_token');
+      return json({access_token:grant+'-test-token',scope:'https://www.googleapis.com/auth/youtube.'+(grant==='independent'?'readonly':'upload')});
+    }
+    assert.equal(init.headers.Authorization,'Bearer independent-test-token');
+    if(url.includes('/channels?'))return json({items:[{id:reporter}]});
+    assert.equal(new URL(url).searchParams.get('id'),video.id);
+    assert.equal(init.method??'GET','GET');
+    return json({items:[video]});
+  };
+  const query=async(sql,params)=>{
+    assert.match(sql,/^UPDATE public.pack1_short_campaigns SET checks=/);
+    record=JSON.parse(params[0]);
+  };
+  const proof=async()=>record?.dailyYoutube;
+  const channel=youtube(env,fetcher,proof);
+  await assert.rejects(channel.check(),{reason:'daily_confirmation_due'});
+  await assert.rejects(verifyDaily({env:{...env,GITHUB_JOB:'preview'},query:assert.fail,fetcher}));
+  await verifyDaily({env,query,fetcher});
+  assert.equal(record.youtube.ok,true);
+  for(const secret of [id,video.id,'independent-test-token','daily-test-token'])assert.ok(!JSON.stringify(record).includes(secret));
+  await channel.check();
+  const good=record;
+  for(const change of [{PACKONE_YOUTUBE_REFRESH_TOKEN:'rotated'},{PACKONE_YOUTUBE_CLIENT_ID:'replacement'}])
+    await assert.rejects(youtube({...env,...change},fetcher,proof).check(),{reason:'daily_confirmation_due'});
+  reporter=other;
+  await assert.rejects(channel.check(),{reason:'daily_confirmation_due'});
+  await assert.rejects(channel.send(sample,bytes));
+  await assert.rejects(verifyDaily({env,query,fetcher}),{reason:'channel_mismatch'});
+  assert.equal(record.youtube.ok,false);
+  assert.equal(record.dailyYoutube,undefined);
+  reporter=id;
+  record=good;
+  record.dailyYoutube.at-=4*86400000;
+  await assert.rejects(channel.check(),{reason:'daily_confirmation_due'});
+  video.status.privacyStatus='private';
+  await assert.rejects(verifyDaily({env,query,fetcher}));
+  video.status.privacyStatus='public';video.snippet.publishedAt='2020-02-15T12:00:00Z';
+  await assert.rejects(verifyDaily({env,query,fetcher}));
 });
 
 test('Meta connection checks require the precise Page and its linked Instagram profile',async()=>{

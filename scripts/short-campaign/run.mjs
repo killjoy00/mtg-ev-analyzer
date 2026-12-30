@@ -7,7 +7,7 @@ import {promisify} from 'node:util';
 import {assertCurrentLivePublisher} from '../post-daily-social.mjs';
 import {candidates,deliver,settle,dueSamples,snapshot} from './queue.mjs';
 import {digest,stage} from './plan.mjs';
-import {discord,meta,bluesky,youtube,tiktok} from './providers.mjs';
+import {discord,meta,bluesky,youtube,tiktok,dailyReceipt} from './providers.mjs';
 
 // Same protected project and branch as the production Daily aggregate reader.
 const project='patient-shadow-91417882',branch='br-orange-feather-ayps8kep';
@@ -35,6 +35,20 @@ async function media(hash){
   } finally {await rm(dir,{recursive:true,force:true});}
 }
 const platform=p=>p.channel==='reply'?'bluesky':p.channel;
+export async function verifyDaily({env,query,fetcher=fetch}){
+  if(env.GITHUB_JOB!=='motion'||!(env.GITHUB_EVENT_NAME==='schedule'||
+    (env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.MANUAL_LIVE==='true')))throw Error('Expected a Daily upload.');
+  if(env.OWN_UPLOADER!=='false')return;
+  let proof;
+  try{proof=await dailyReceipt(env,fetcher);}catch(e){
+    const reason=e?.reason==='channel_mismatch'?'channel_mismatch':'daily_confirmation_due';
+    await query("UPDATE public.pack1_short_campaigns SET checks=(checks-'dailyYoutube')||$1::jsonb",
+      [JSON.stringify({youtube:{ok:false,at:new Date().toISOString(),reason}})]);
+    throw Object.assign(Error('Could not confirm the Daily channel.'),{reason});
+  }
+  await query('UPDATE public.pack1_short_campaigns SET checks=checks||$1::jsonb',
+    [JSON.stringify({dailyYoutube:proof,youtube:{ok:true,at:new Date(proof.at).toISOString()}})]);
+}
 export async function runQueue({query,providers,verifyRevision,live,load=media}){
   const {rows:plans}=await query('SELECT name,enabled FROM public.pack1_short_campaigns');
   if(!plans.length)return;
@@ -43,12 +57,12 @@ export async function runQueue({query,providers,verifyRevision,live,load=media})
     let reason;
     try{await provider.check();ready.add(name);}catch(e){
       // Never copy request data or provider error messages into the status report.
-      reason=['channel_mismatch','channel_missing','upload_identity_unavailable','youtube_configuration',
+      reason=['channel_mismatch','channel_missing','upload_identity_unavailable','youtube_configuration','daily_confirmation_due',
         'upload_permission','meta_configuration','instagram_link'].includes(e?.reason)?e.reason:'connection';
     }
     checks[name]={ok:ready.has(name),at:new Date().toISOString(),reason};
   }
-  await query('UPDATE public.pack1_short_campaigns SET checks=$1::jsonb',[JSON.stringify(checks)]);
+  await query('UPDATE public.pack1_short_campaigns SET checks=checks||$1::jsonb',[JSON.stringify(checks)]);
   if(!live)return;
   let errors=0;
   const guarded=async fn=>{try{await fn();}catch{errors++;}};
@@ -87,10 +101,11 @@ export async function runQueue({query,providers,verifyRevision,live,load=media})
 async function main(env=process.env){
   const verifyRevision=async()=>assertCurrentLivePublisher({env:{...env,MANUAL_LIVE:'true'}});
   const command=process.argv[2];
-  if(!['check','run','import','verify'].includes(command))throw Error('Choose a reviewed command.');
-  if(['check','run'].includes(command))await verifyRevision();
+  if(!['check','run','import','verify','verify-daily'].includes(command))throw Error('Choose a reviewed command.');
+  if(['check','run','verify-daily'].includes(command))await verifyRevision();
   const client=await connect(env),query=client.query.bind(client);
   try{
+    if(command==='verify-daily')return await verifyDaily({env,query});
     if(command==='import'){
       const file=JSON.parse(await readFile(process.argv[3],'utf8'));
       await stage(query,file);return;
@@ -105,8 +120,9 @@ async function main(env=process.env){
       return;
     }
     const live=command==='run'&&env.SHORTS_RELEASE_ENABLED==='true';
+    const readReceipt=async()=>(await query("SELECT checks->'dailyYoutube' AS proof FROM public.pack1_short_campaigns WHERE checks ? 'dailyYoutube' ORDER BY created_at DESC LIMIT 1")).rows[0]?.proof;
     await runQueue({query,live,verifyRevision,providers:{
-      discord:discord(env),youtube:youtube(env),instagram:meta('instagram',env),facebook:meta('facebook',env),
+      discord:discord(env),youtube:youtube(env,fetch,readReceipt),instagram:meta('instagram',env),facebook:meta('facebook',env),
       tiktok:tiktok(env),bluesky:bluesky(env)
     }});
   }finally{await client.end();}
