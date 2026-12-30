@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {assertCurrentLivePublisher} from '../post-daily-social.mjs';
 import {candidates,deliver,settle,dueSamples,snapshot} from './queue.mjs';
+import {scheduledAccess} from './schedule.mjs';
 import {digest,stage} from './plan.mjs';
 import {discord,meta,bluesky,youtube,tiktok,dailyReceipt} from './providers.mjs';
 
@@ -49,7 +50,7 @@ export async function verifyDaily({env,query,fetcher=fetch}){
   await query('UPDATE public.pack1_short_campaigns SET checks=checks||$1::jsonb',
     [JSON.stringify({dailyYoutube:proof,youtube:{ok:true,at:new Date(proof.at).toISOString()}})]);
 }
-export async function runQueue({query,providers,verifyRevision,live,load=media}){
+export async function runQueue({query,providers,verifyRevision,live,names=null,load=media}){
   const {rows:plans}=await query('SELECT name,enabled FROM public.pack1_short_campaigns');
   if(!plans.length)return;
   const ready=new Set(),checks={};
@@ -64,21 +65,22 @@ export async function runQueue({query,providers,verifyRevision,live,load=media})
   }
   await query('UPDATE public.pack1_short_campaigns SET checks=checks||$1::jsonb',[JSON.stringify(checks)]);
   if(!live)return;
+  const allowed=p=>names===null||names.includes(p.campaign);
   let errors=0;
   const guarded=async fn=>{try{await fn();}catch{errors++;}};
   async function confirm(){
     for(const p of (await query("SELECT * FROM public.pack1_short_posts WHERE state='pending' ORDER BY checked LIMIT 60")).rows){
-      if(!ready.has(platform(p)))continue;
+      if(!allowed(p)||!ready.has(platform(p)))continue;
       await guarded(async()=>{
         const r=await providers[platform(p)].confirm(p);
         await settle(query,p.delivery,p.attempt,r);
       });
     }
   }
-  await query("UPDATE public.pack1_short_posts SET state='review',diagnostic='unconfirmed' WHERE state='sending' AND checked<now()-interval '2 hours'");
+  await query("UPDATE public.pack1_short_posts SET state='review',diagnostic='unconfirmed' WHERE state='sending' AND checked<now()-interval '2 hours' AND ($1::text[] IS NULL OR campaign=ANY($1))",[names]);
   await confirm();
   for(let pass=0;pass<2;pass++){
-    const {rows}=await query('SELECT * FROM ('+candidates+') ready WHERE (parent IS NOT NULL)=$1 ORDER BY due LIMIT 20',[pass===1]);
+    const {rows}=await query('SELECT * FROM ('+candidates+') ready WHERE (parent IS NOT NULL)=$1 AND ($2::text[] IS NULL OR campaign=ANY($2)) ORDER BY due LIMIT 20',[pass===1,names]);
     for(const p of rows)await guarded(async()=>{
       const channel=platform(p);
       if(!ready.has(channel)){errors++;return;}
@@ -88,6 +90,7 @@ export async function runQueue({query,providers,verifyRevision,live,load=media})
     await confirm();
   }
   for(const p of (await query(dueSamples)).rows){
+    if(!allowed(p))continue;
     await guarded(async()=>{
       let data;
       if(ready.has(p.channel)){
@@ -119,9 +122,9 @@ async function main(env=process.env){
       }
       return;
     }
-    const live=command==='run'&&env.SHORTS_RELEASE_ENABLED==='true';
+    const {live,names}=await scheduledAccess({env,query,command});
     const readReceipt=async()=>(await query("SELECT checks->'dailyYoutube' AS proof FROM public.pack1_short_campaigns WHERE checks ? 'dailyYoutube' ORDER BY created_at DESC LIMIT 1")).rows[0]?.proof;
-    await runQueue({query,live,verifyRevision,providers:{
+    await runQueue({query,live,names,verifyRevision,providers:{
       discord:discord(env),youtube:youtube(env,fetch,readReceipt),instagram:meta('instagram',env),facebook:meta('facebook',env),
       tiktok:tiktok(env),bluesky:bluesky(env)
     }});

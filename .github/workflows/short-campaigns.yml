@@ -12,6 +12,10 @@ on:
         type: boolean
         description: Process approved due deliveries and collect results
         default: false
+      scheduler_tick:
+        type: string
+        description: Reserved for the private scheduler. Leave empty for manual runs.
+        required: false
   schedule:
     - cron: '2,17,32,47 * * * *'
 permissions:
@@ -33,7 +37,7 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install pinned private storage client
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run == true && vars.SHORTS_RELEASE_ENABLED == 'true')
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && ((inputs.run == true && vars.SHORTS_RELEASE_ENABLED == 'true') || inputs.scheduler_tick != ''))
         run: |
           node .github/scripts/install-wrangler-tool.mjs "$RUNNER_TEMP/short-tools" neon@4.17.4
           echo "$RUNNER_TEMP/short-tools/node_modules/.bin" >> "$GITHUB_PATH"
@@ -42,7 +46,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ACTION: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run == true)) && 'run' || 'check' }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          SHORTS_RELEASE_ENABLED: ${{ github.event_name != 'push' && vars.SHORTS_RELEASE_ENABLED || 'false' }}
+          SHORTS_RELEASE_ENABLED: ${{ github.event_name == 'push' && 'false' || vars.SHORTS_RELEASE_ENABLED }}
+          SHORTS_SCHEDULER_TICK: ${{ github.event_name == 'workflow_dispatch' && inputs.scheduler_tick || '' }}
           PACKONE_SHORTS_DISCORD_WEBHOOK_URL: ${{ secrets.PACKONE_SHORTS_DISCORD_WEBHOOK_URL }}
           SHORTS_DISCORD_CHANNEL_ID: ${{ secrets.SHORTS_DISCORD_CHANNEL_ID }}
           SHORTS_YOUTUBE_CHANNEL_ID: ${{ secrets.SHORTS_YOUTUBE_CHANNEL_ID }}
