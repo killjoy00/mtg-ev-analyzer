@@ -1,5 +1,11 @@
 name: Short video campaigns
 on:
+  # A deployment checks account connections only. No deliveries, approvals or retries.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/short-campaigns.yml'
+      - 'scripts/short-campaign/**'
   workflow_dispatch:
     inputs:
       run:
@@ -15,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   process:
-    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'workflow_dispatch' || vars.SHORTS_RELEASE_ENABLED == 'true')
+    if: github.repository == 'killjoy00/mtg-ev-analyzer' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.SHORTS_RELEASE_ENABLED == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -27,15 +33,16 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install pinned private storage client
+        if: github.event_name != 'push'
         run: |
           node .github/scripts/install-wrangler-tool.mjs "$RUNNER_TEMP/short-tools" neon@4.17.4
           echo "$RUNNER_TEMP/short-tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Validate delivery gates and process the private queue
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          ACTION: ${{ (github.event_name == 'schedule' || inputs.run) && 'run' || 'check' }}
+          ACTION: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run == true)) && 'run' || 'check' }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          SHORTS_RELEASE_ENABLED: ${{ vars.SHORTS_RELEASE_ENABLED }}
+          SHORTS_RELEASE_ENABLED: ${{ github.event_name != 'push' && vars.SHORTS_RELEASE_ENABLED || 'false' }}
           PACKONE_SHORTS_DISCORD_WEBHOOK_URL: ${{ secrets.PACKONE_SHORTS_DISCORD_WEBHOOK_URL }}
           SHORTS_DISCORD_CHANNEL_ID: ${{ secrets.SHORTS_DISCORD_CHANNEL_ID }}
           SHORTS_YOUTUBE_CHANNEL_ID: ${{ secrets.SHORTS_YOUTUBE_CHANNEL_ID }}
