@@ -428,6 +428,13 @@ function bind(p,answer) {
   app().querySelectorAll('[data-reroll]').forEach(b=>b.onclick=()=>mutate('reroll',{type:b.dataset.reroll}));
   document.querySelector('#run-lock').onclick=()=>mutate('pick',{cardId:selection});
 }
+// Sent only for ad visitors, and only when the backend confirms a player's
+// first Daily. A refresh or retry repeats the same reference.
+function reportFirstDaily(){
+  const reference=run?.complete&&run.first_daily_conversion;
+  let fromAd=false;try{fromAd=localStorage.getItem('pack1-ad-arrival-v1')!=null;}catch{ /* Storage is optional. */ }
+  if(reference&&fromAd)void import('./arrival-conversion.mjs').then(({reportFirstDaily:report})=>report(reference)).catch(()=>{});
+}
 function pickKey(){return JSON.stringify([run.id,run.revision,run.answers.length,run.current?.puzzle_id]);}
 function delivered(attempt,outcome){
   trackEvent('pick_delivery',{context:attempt.context,outcome});
@@ -491,6 +498,7 @@ async function mutate(action,body) {
   } finally {busy=false;}
   render({land:committed||previous.revision!==run.revision});
   if(message&&document.querySelector('#run-error'))document.querySelector('#run-error').textContent=message;
+  reportFirstDaily();
   if(committed&&run.complete)document.dispatchEvent(new CustomEvent('pack1:result-completed',{detail:{id:`draft-run:${run.id}`,score:run.score,mode:'draft_run',set_id:run.environment,daily:Boolean(run.day)}}));
 }
 // Hidden until renderDailyResultCue confirms today's three Dailies are done.
@@ -795,7 +803,7 @@ async function launch(options={}) {
   if(sharedDay&&run.day&&sharedDay<run.day)trackEvent('daily_share_notice',{kind:'earlier_day',set:run.environment});
   environment=run.environment||environment;
   const url=new URL(location.href);if(environment!=='mixed')url.searchParams.set('set',environment);else url.searchParams.delete('set');url.searchParams.delete('challenge');url.searchParams.delete('shared');url.searchParams.delete('creator');url.searchParams.delete('custom');url.searchParams.set('run',run.id);history.replaceState({},'',url);
-  pickAttempt=null;selection=null;pendingReveal=restorePendingReveal();review=pendingReveal;render();
+  pickAttempt=null;selection=null;pendingReveal=restorePendingReveal();review=pendingReveal;render();reportFirstDaily();
 }
 // Raw exception text ("Failed to fetch") is developer output, not an
 // explanation. Say what happened, and offer the action that actually retries

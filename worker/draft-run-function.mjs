@@ -11,6 +11,7 @@ import {releaseMetadata} from './release.mjs';
 import {ADMIN_API_VERSION} from '../admin-api-contract.mjs';
 import {guardIngress} from './ingress-auth.mjs';
 import {requestAttribution,storedAttribution} from './platform-attribution.mjs';
+import {firstDailyConversion} from './first-daily-conversion.mjs';
 import {verifyDailyGenerationToken} from './daily-generation-auth.mjs';
 import {neonTriggerInvocationHeader,verifyNeonScheduleTrigger} from './neon-trigger.mjs';
 import {DAILY_TRIGGER_NAMES,dailyTriggerDay} from './daily-generation-trigger.mjs';
@@ -153,12 +154,13 @@ async function responseFor(s,timing=null) {
   // The current puzzle, creator metadata, and ranking identity use independent
   // reads. Start them together so a mid-run Daily does not pay their HTTPS
   // round-trip times in sequence. Persist completed results before any reads.
-  const [current,creator,identityStatus]=await Promise.all([
+  const [current,creator,identityStatus,firstDaily]=await Promise.all([
     complete?null:(timing?
       timing.step('first_puzzle',()=>puzzle(s.puzzle_ids[s.answers.length],s.corpus_version)):
       puzzle(s.puzzle_ids[s.answers.length],s.corpus_version)).then(publicDraftRunPuzzle),
     s.creator_challenge_id?loadCreatorChallengeForExistingSession(query,s.creator_challenge_id):null,
     s.day?rankingIdentityStatus(query,s.player_id):null,
+    complete?firstDailyConversion(query,s):null,
   ]);
   const shared=!creator&&s.challenge_id ? await share(s.challenge_id) : null;
   const other=shared?.owner_player_id===s.player_id ? null : shared;
@@ -187,7 +189,7 @@ async function responseFor(s,timing=null) {
   }
   answers=await withTrophyDeckAvailability(query,answers.map(publicDraftRunAnswer));
   const rankedName=rankedIdentity?.display_name||null;
-  return {ranked_name:rankedName,ranking_identity:identityStatus?{eligible:identityStatus.eligible,reason:identityStatus.reason}:null,id:s.id,corpus_version:s.corpus_version,source_components:s.source_components,serving_policy_version:s.serving_policy_version||LEGACY_SERVING_POLICY_VERSION,run_length:runLength(s),daily_featured_sets:s.daily_featured_sets,set_reroll_allowed:!s.day&&!s.challenge_id&&!s.creator_challenge_id&&!s.custom_set_ids.length,custom_set_ids:s.custom_set_ids,practice_filters:s.practice_filters??null,leaderboard_eligible:Boolean(s.leaderboard_eligible&&rankedIdentity),environment:environmentOf(s),day:s.day,revision:s.revision,round:s.answers.length+1,complete,score:s.score,answers,rerolls:s.day||s.creator_challenge_id||(s.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION&&practiceDifficultyMode()==='off')?{set:0,pack:0}:s.rerolls,current,comparison,standing,scoring_version:s.scoring_version,difficulty_version:s.difficulty_version,selection_version:s.selection_version,creator_challenge_id:s.creator_challenge_id||null};
+  return {ranked_name:rankedName,ranking_identity:identityStatus?{eligible:identityStatus.eligible,reason:identityStatus.reason}:null,id:s.id,corpus_version:s.corpus_version,source_components:s.source_components,serving_policy_version:s.serving_policy_version||LEGACY_SERVING_POLICY_VERSION,run_length:runLength(s),daily_featured_sets:s.daily_featured_sets,set_reroll_allowed:!s.day&&!s.challenge_id&&!s.creator_challenge_id&&!s.custom_set_ids.length,custom_set_ids:s.custom_set_ids,practice_filters:s.practice_filters??null,leaderboard_eligible:Boolean(s.leaderboard_eligible&&rankedIdentity),environment:environmentOf(s),day:s.day,revision:s.revision,round:s.answers.length+1,complete,score:s.score,answers,rerolls:s.day||s.creator_challenge_id||(s.difficulty_version===PLAYER_PRACTICE_DIFFICULTY_VERSION&&practiceDifficultyMode()==='off')?{set:0,pack:0}:s.rerolls,current,comparison,standing,scoring_version:s.scoring_version,difficulty_version:s.difficulty_version,selection_version:s.selection_version,creator_challenge_id:s.creator_challenge_id||null,...(firstDaily?{first_daily_conversion:firstDaily}:{})};
 }
 
 // Custom Practice: live match counts while the player edits filters, and
