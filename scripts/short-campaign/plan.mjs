@@ -17,7 +17,7 @@ export function prepare(plan) {
   for (const p of plan.deliveries) {
     const v = clips.get(p.video_id), ch = p.channel, id = plan.campaign+'-'+p.video_id+'-'+ch;
     requireValue(v && p.key === id && !seen.has(id) && p.bucket === v.bucket && services.includes(ch) && p.status === 'planned');
-    requireValue(ch !== 'tiktok' || (v.bucket !== 1 && p.own_brand === true));
+    requireValue(ch !== 'tiktok' || p.own_brand === true);
     seen.add(id);
     const when = Date.parse(p.proposed_utc);
     requireValue(Number.isFinite(when) && when === Date.parse(p.proposed_local) && p.proposed_utc.endsWith('Z'));

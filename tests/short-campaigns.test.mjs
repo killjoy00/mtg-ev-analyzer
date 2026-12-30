@@ -142,3 +142,22 @@ test('absent cohort fields never count as zero returning players',()=>{
   assert.equal(g.players,1);
   assert.equal(g.returned,null);
 });
+
+test('channel eligibility comes from the plan, independently of the reporting bucket',()=>{
+  const plan=demo();
+  plan.buckets={1:'Example'};
+  plan.videos[0].bucket=1;
+  plan.videos[0].disclosure_review='realistic_ai';
+  const post={...plan.deliveries[0],bucket:1,key:'demo-a-tiktok',channel:'tiktok',caption:'Example'};
+  plan.channel_counts={tiktok:1};
+  plan.deliveries=[post];
+  assert.throws(()=>prepare(plan));
+  post.own_brand=true;
+  const {rows:[entry]}=prepare(plan);
+  assert.equal(entry.ai,true);
+  assert.equal(entry.bucket,1);
+  assert.equal(entry.channel,'tiktok');
+  assert.ok(!entry.approved);
+  post.status='approved';
+  assert.throws(()=>prepare(plan));
+});
