@@ -3,6 +3,7 @@ import {youtubeAccessToken,uploadVideo} from '../upload-daily-short.mjs';
 import {digest} from './plan.mjs';
 
 const must=ok=>{if(!ok)throw Error('Provider check failed.');};
+const configured=(ok,reason)=>{if(!ok)throw Object.assign(Error('Provider not ready.'),{reason});};
 const numeric=v=>typeof v==='string'&&/^\d+$/.test(v);
 const pending=id=>({state:'pending',id});
 const published=(id,link,at)=>({state:'published',id,link,at});
@@ -36,21 +37,39 @@ export function discord(env,fetcher=fetch) {
 }
 
 export function youtube(env,fetcher=fetch) {
-  let token;
+  let token,reportToken,channelId;
+  const identify=async accessToken=>{
+    const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true',{headers:auth(accessToken)});
+    must(r.items?.length===1&&/^UC[\w-]{22}$/.test(r.items[0].id));
+    return r.items[0].id;
+  };
   const read=async id=>{
     must(/^[\w-]{11}$/.test(id));
-    const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/videos?part=status,snippet,statistics&id='+id,{headers:auth(token)});
-    const video=r.items?.[0];must(video?.id===id&&video.snippet.channelId===env.SHORTS_YOUTUBE_CHANNEL_ID);
+    const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/videos?part=status,snippet,statistics&id='+id,{headers:auth(reportToken)});
+    const video=r.items?.[0];must(video?.id===id&&channelId&&video.snippet.channelId===channelId);
     return video;
   };
   return {
     async check(){
-      must(env.SHORTS_YOUTUBE_CHANNEL_ID);
+      channelId=null;
       token=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_REFRESH_TOKEN,fetchImpl:fetcher});
-      const r=await api(fetcher,'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true',{headers:auth(token)});
-      must(r.items?.length===1&&r.items[0].id===env.SHORTS_YOUTUBE_CHANNEL_ID);
+      // The existing reporting account is independent of the Daily upload grant.
+      // Require a match before upload. An explicitly pinned ID must also agree.
+      let expected=env.SHORTS_YOUTUBE_CHANNEL_ID;
+      if(env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN){
+        reportToken=await youtubeAccessToken({clientId:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_ID,clientSecret:env.PACKONE_YOUTUBE_ANALYTICS_CLIENT_SECRET,refreshToken:env.PACKONE_YOUTUBE_ANALYTICS_REFRESH_TOKEN,fetchImpl:fetcher});
+        const reporter=await identify(reportToken);
+        configured(!expected||expected===reporter,'channel_mismatch');
+        expected=reporter;
+      }else reportToken=token;
+      configured(expected,'channel_missing');
+      const owner=await identify(token).catch(()=>null);
+      configured(owner,'upload_identity_unavailable');
+      configured(owner===expected,'channel_mismatch');
+      channelId=owner;
     },
     async send(p,bytes){
+      must(channelId);
       const metadata={snippet:{title:p.caption,description:p.description,categoryId:'20'},status:{privacyStatus:'public',selfDeclaredMadeForKids:false,containsSyntheticMedia:p.ai}};
       const v=await uploadVideo({accessToken:token,bytes,metadata,fetchImpl:fetcher});
       return pending(v.id);
@@ -73,7 +92,7 @@ export function meta(channel,env,fetcher=fetch,delay=sleep){
   const graph=(path,body)=>api(fetcher,root+path,body?{method:'POST',headers:auth(token),body:new URLSearchParams(body)}:{headers:auth(token)});
   return {
     async check(){
-      must(numeric(page)&&token&&(!ig||numeric(profile)));
+      configured(numeric(page)&&token&&(!ig||numeric(profile)),'meta_configuration');
       const a=await graph('me?fields='+(ig?'id,instagram_business_account':'id'));
       must(a.id===page&&(!ig||a.instagram_business_account?.id===profile));
     },
@@ -125,10 +144,18 @@ export function meta(channel,env,fetcher=fetch,delay=sleep){
 
 export function tiktok(env,fetcher=fetch){
   let buffer,lib;
+  // Only query a post that was already matched to the configured Buffer channel.
+  async function receipt(id,link,channelId,metrics=false){
+    const query='query ShortReceipt($input: PostInput!) { post(input: $input) { id status channelId sentAt externalLink '+
+      (metrics?'metricsUpdatedAt metrics { type value }':'')+' } }';
+    const result=await api(fetcher,'https://api.buffer.com',post({query,variables:{input:{id}}},env.BUFFER_API_KEY));
+    const item=result.data?.post;
+    must(!result.errors?.length&&item?.id===id&&item.status==='sent'&&channelId&&item.channelId===channelId&&
+      lib.tiktokLink(item.externalLink)===link&&Number.isFinite(Date.parse(item.sentAt)));
+    return item;
+  }
   return {
     async check(){
-      // A Buffer receipt alone cannot establish the actual public timestamp.
-      must(env.SHORTS_TIKTOK_TOKEN);
       lib=await import('../shorts-v2/tiktok.mjs');
       buffer=await lib.bufferTiktok(env.BUFFER_API_KEY,fetcher);
     },
@@ -145,11 +172,28 @@ export function tiktok(env,fetcher=fetch){
       if(!row||['needs_approval','error'].includes(row.status))return {state:'review',id};
       const link=lib.tiktokLink(row.externalLink);
       if(row.status!=='sent'||!link||await lib.publicVisibility(link,fetcher)!=='confirmed')return pending(id);
+      if(!env.SHORTS_TIKTOK_TOKEN){
+        const record=await receipt(id,link,row.channelId);
+        return published(id,link,record.sentAt);
+      }
       const vid=link.split('/').at(-1);
       const item=await tiktokItem(vid);
       return published(id,link,new Date(item.create_time*1000).toISOString());
     },
-    async stats({link}){
+    async stats({provider_id:id,link,actual,age}){
+      if(!env.SHORTS_TIKTOK_TOKEN){
+        const row=(await buffer.posts(p=>p.id===id)).find(p=>p.id===id);
+        must(row&&row.status==='sent'&&lib.tiktokLink(row.externalLink)===link);
+        const item=await receipt(id,link,row.channelId,true);
+        const observed=Date.parse(item.metricsUpdatedAt);
+        const target=new Date(actual).getTime()+age*3600000;
+        // Buffer refreshes once per day. Never substitute a stale or future sample.
+        if(!(observed>=target&&observed<=Date.now()&&observed<target+7200000))return null;
+        const metric=k=>item.metrics?.find(m=>m.type===k)?.value;
+        // Buffer may use zero for an unavailable metric. Only native data can confirm zero.
+        const count=k=>metric(k)>0?metric(k):null;
+        return {views:count('views'),likes:count('reactions'),comments:count('comments'),shares:count('shares')};
+      }
       const t=await tiktokItem(link.split('/').at(-1));
       return {views:t.view_count,likes:t.like_count,comments:t.comment_count,shares:t.share_count};
     }
