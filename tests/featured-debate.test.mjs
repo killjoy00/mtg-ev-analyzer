@@ -190,7 +190,8 @@ test('the publisher only accepts yesterday\'s verified render, never the current
  assert.doesNotMatch(meta.snippet.title+meta.snippet.description,/%|took/,
   'title and description leave the answer to the video');
  assert.match(meta.snippet.description,/No account required/);
- assert.match(meta.snippet.description,/Fan Content/);
+ assert.doesNotMatch(meta.snippet.description, /fan content|endorsed by Wizards/i);
+ assert.match(meta.snippet.description, /Scryfall/);
  assert.equal(FEATURED_YOUTUBE_RECEIPT,'featured:youtube:public:v1',
   'same receipt as the earlier featured format: one upload per source day');
 });

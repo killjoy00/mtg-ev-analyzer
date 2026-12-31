@@ -210,7 +210,7 @@ def slide(cue):
         rect(X, 1147, 680, 138, blue)
         txt(1147, "PackOne.pro", 90, white)
         if not plan.get("credit"):
-            txt(1561, "Unofficial Magic fan content  ·  Card images via Scryfall", 30, muted, 1)
+            txt(1561, "Card images via Scryfall", 30, muted, 1)
     else:
         raise ValueError("Unexpected scene")
     if plan.get("credit"):
@@ -316,7 +316,7 @@ def render_pick(plan, out, target, audio, timeline):
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-c:v", "libx264", "-threads", "3", "-preset", "veryfast", "-crf", "16",
             "-c:a", "aac", "-b:a", "224k", "-ar", "48000", "-movflags", "+faststart",
-            "-metadata", "comment=Unofficial Magic fan content. Card images via Scryfall.", str(target),
+            "-metadata", "comment=Card images via Scryfall.", str(target),
         ]
         with subprocess.Popen(command, stdout=subprocess.PIPE) as frames:
             try:

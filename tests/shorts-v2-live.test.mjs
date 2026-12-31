@@ -142,7 +142,8 @@ async function publicationFixture({ channels = [], disclosure = true, visibility
       assert.equal(Boolean(metadata.paidProductPlacementDetails?.hasPaidProductPlacement), paid);
       assert.equal(metadata.snippet.description.startsWith('Sponsored by Fictional Cards'), paid);
       assert.equal(metadata.snippet.title, short.youtube.title);
-      assert.match(metadata.snippet.description, /Wizards Fan Content Policy/);
+      assert.doesNotMatch(metadata.snippet.description, /fan content|endorsed by Wizards/i);
+      assert.match(metadata.snippet.description, /Scryfall/);
       return {
         ok: true,
         headers: { get: () => 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=test' },

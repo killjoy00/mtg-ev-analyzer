@@ -114,6 +114,46 @@ export function discordWebhookEntries(value='') {
   return {webhooks:[...unique],invalid};
 }
 
+// Add a prompt to the existing home-server announcement. Never change the
+// copy on a community partner's webhook, even if a lookup fails.
+const prompts=[
+  'Which pick took you the longest? What were your last two cards?',
+  'Where did you disagree with the trophy drafter? Would you make the same pick again?',
+  'Which pick would you make differently on a second look?',
+  'Did you pass a stronger card to stay in your colors? Which one?',
+  'Which earlier pick changed what you took later in the pack?',
+  'Which pick would you want a teammate to talk through with you?',
+  'Which card did you hope would wheel?',
+  'What was your closest call between a creature and a removal spell?',
+  'Which pick surprised you most when you saw the results?',
+  'Did you take a card you usually pass? What changed your mind?',
+  'Which pick did you make on instinct? Did the trophy drafter agree?',
+  'If you could redo one pick, what would you take instead?',
+  'Did you find a spot where you’d switch colors? What was the signal?',
+];
+export function discussionPrompt(day) {
+  const index=Math.floor(Date.parse(day+'T00:00:00Z')/86400000);
+  return prompts[index%prompts.length];
+}
+
+async function discordGuild(fetchImpl,hook){
+  try{
+    const url=validDiscordWebhook(hook);
+    if(!url)return null;
+    const response=await fetchImpl(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(4000)});
+    if(!response.ok)return null;
+    const info=await response.json();
+    return info.type===1&&info.id===url.split('/').at(-2)&&typeof info.guild_id==='string'&&
+      /^\d+$/.test(info.guild_id)?info.guild_id:null;
+  }catch{return null;}
+}
+
+export async function dailyDiscordText(base,day,webhook,home,fetchImpl){
+  const guild=await home;
+  if(!guild||await discordGuild(fetchImpl,webhook)!==guild)return base;
+  return base+'\n\n'+discussionPrompt(day)+' Share the pick number and use spoiler tags for the reveal.';
+}
+
 export function discordWebhookList(value='') {
   const {webhooks,invalid}=discordWebhookEntries(value);
   if(invalid.length)throw Error('Invalid Discord webhook URL.');
@@ -314,14 +354,16 @@ export async function postDaily({
   const cardImage=handle&&!retired&&!image?await linkCardImage(cardImagePath):null;
   if(handle&&!retired)jobs.push({label:'Bluesky',run:()=>blueskyPublish(fetchImpl,
     {handle,password,day,text:blue.text,url:blue.url,linkText:blue.linkText,image,cardImage})});
+  const home=webhooks.length&&env.HOME_SERVER_WEBHOOK?discordGuild(fetchImpl,env.HOME_SERVER_WEBHOOK):null;
   for(const [index,webhook] of webhooks.entries())
     jobs.push({label:'Discord server '+(index+1),run:async()=>{
       const channel=discordReceiptKey(webhook);
+      const text=await dailyDiscordText(discord.text,day,webhook,home,fetchImpl);
       const claim=await receipts.claim(day,channel);
       if(claim.alreadyPosted)return 'already-posted';
       let result;
       try {
-        result=await discordPublish(fetchImpl,webhook,{text:discord.text,image});
+        result=await discordPublish(fetchImpl,webhook,{text,image});
       } catch(error) {
         // An HTTP error response means Discord did not create the message, so
         // the next scheduled attempt may retry. Timeouts stay unconfirmed.

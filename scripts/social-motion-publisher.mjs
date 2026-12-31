@@ -23,7 +23,6 @@ import {resolve} from 'node:path';
 const REPO='killjoy00/mtg-ev-analyzer';
 export const MOTION_CACHE='artifacts/social-motion-cache';
 export const MOTION_OUT='artifacts/social-motion-daily';
-export const FAN_CONTENT_NOTICE='Pack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is not approved or endorsed by Wizards.';
 const HISTORY_DAYS=30;
 const keyPrefix='packone-motion-plan-v1:';
 const dayAgo=(day,n)=>new Date(Date.parse(checkedFeatureDay(day)+'T12:00:00Z')-n*86400000).toISOString().slice(0,10);
@@ -48,8 +47,16 @@ export function verifyFrozen(data,day,{revealReservation=null}={}){
     !Number.isFinite(f.model_alignment)||p.coverage?.total!==f.tier)
   throw Error('Invalid frozen motion plan');
  assertDebatable(f);
- if(JSON.stringify(p)!==JSON.stringify(editorialPlan(f,oracle)))
-  throw Error('Frozen motion editorial plan does not match evidence');
+ const expected=editorialPlan(f,oracle);
+ if(JSON.stringify(p)!==JSON.stringify(expected)){
+  // Pending answers for an already published question must still verify
+  // against its exact receipt. A new upload may never use the retired copy.
+  expected.youtube.description=expected.youtube.description.replace(
+   'Card images: Scryfall.', 'Unofficial Magic fan content. Card images: Scryfall.');
+  if(!revealReservation||JSON.stringify(p)!==JSON.stringify(expected))
+   throw Error('Frozen motion editorial plan does not match evidence');
+  assertReservation(data,revealReservation);
+ }
  if(Object.hasOwn(data,'short')&&motionHash(data.short)!==motionHash(liveShort(f,oracle,day,data.short?.voice??KOKORO_VOICE,data.short?.script))){
   // The first narrated slot was already published before the narration fix.
   // Its delayed Bluesky answer uses the unchanged editorial plan, not the
@@ -259,7 +266,7 @@ export async function publishMotion({env=process.env,now=new Date(),fetcher=fetc
     const metadata=featuredYoutubeMetadata(data.feature);
     const youtube=data.short?.youtube??data.plan.youtube;
     metadata.snippet.title=youtube.title;
-    metadata.snippet.description=youtube.description+'\n\n'+FAN_CONTENT_NOTICE;
+    metadata.snippet.description=youtube.description;
     try{posted=await uploadVideo({accessToken:token,day:slot,bytes:video,fetchImpl:fetcher,metadata:creditedYoutubeMetadata(metadata,sponsor)});}
     catch(e){if(e.refused)await receipts.markFailed(slot,key,claim).catch(()=>{});throw e;}
     await onYoutube('posted',posted.visibility==='public'?posted.id:null);

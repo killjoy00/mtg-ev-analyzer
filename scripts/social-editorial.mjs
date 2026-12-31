@@ -180,6 +180,6 @@ export function editorialPlan(f,byId={}){
  const title=where+' | '+headline+' #Shorts';
  return {version:EDITORIAL_VERSION,day:f.day,puzzle_id:f.puzzle_id,where,kind,headline,question,priorLine,options,
   morning,reply,alt,youtube:{title:title.length<=100?title:where+' | What would you pick? #Shorts',
-   description:where+'\n'+priorLine+'\n'+question+'\n'+withNames+'\n\nEight real draft decisions every day. Play free at packone.pro (link in profile).\n\nUnofficial Magic fan content. Card images: Scryfall.\n#MTG #MTGDraft #Shorts'},
+   description:where+'\n'+priorLine+'\n'+question+'\n'+withNames+'\n\nEight real draft decisions every day. Play free at packone.pro (link in profile).\n\nCard images: Scryfall.\n#MTG #MTGDraft #Shorts'},
   coverage:{verified:options.filter(o=>o.metadata==='verified-rules').length,total:options.length}};
 }

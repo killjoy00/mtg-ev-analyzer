@@ -102,7 +102,8 @@ test('caption identifies the edition and states AI narration', () => {
   const caption = tiktokCaption(data);
   for (const c of feature.choices) assert.ok(caption.includes(c.name));
   assert.match(caption, /Narration is AI-generated\./);
-  assert.match(caption, /Wizards Fan Content Policy/);
+  assert.doesNotMatch(caption, /fan content|endorsed by Wizards/i);
+  assert.match(caption, /Scryfall/);
   assert.doesNotMatch(caption, /undefined|#Shorts|Link in profile/);
   assert.ok(caption.length < 2200);
   assert.doesNotMatch(tiktokCaption({ ...data, short: undefined }), /AI-generated|undefined/);

@@ -123,8 +123,7 @@ export function debateCopies(f,{legacySplit=false}={}) {
   'Pack One: eight real trophy-draft decisions every day. Free. No account required. '+
    'Play at packone.pro (link in our channel profile).',
   '',
-  'Pack One is unofficial Fan Content permitted under the Wizards Fan Content Policy and is '+
-   'not approved or endorsed by Wizards. Card images: Scryfall.',
+   'Card images: Scryfall.',
   '',
   '#MTG #MTGDraft #MagicTheGathering #Shorts',
  ].join('\n');
