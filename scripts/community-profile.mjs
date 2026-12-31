@@ -62,8 +62,8 @@ export async function updateCommunityProfile({fetcher=fetch,env,plan,banner}){
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   try{
-    const plan=JSON.parse(await readFile(new URL('../assets/community/profile.json',import.meta.url),'utf8'));
-    const banner=await readFile(new URL('../assets/community/banner.png',import.meta.url));
+    const plan=JSON.parse(await readFile(new URL('./community/profile.json',import.meta.url),'utf8'));
+    const banner=await readFile(new URL('./community/banner.png',import.meta.url));
     await updateCommunityProfile({env:process.env,plan,banner});
   }catch{console.error('Community profile verification requires attention.');process.exitCode=1;}
 }

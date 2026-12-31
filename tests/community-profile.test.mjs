@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {updateCommunityProfile} from '../scripts/community-profile.mjs';
 
-const banner=readFileSync('assets/community/banner.png');
-const plan=JSON.parse(readFileSync('assets/community/profile.json','utf8'));
+const banner=readFileSync('scripts/community/banner.png');
+const plan=JSON.parse(readFileSync('scripts/community/profile.json','utf8'));
 const env={GITHUB_EVENT_NAME:'push',GITHUB_JOB:'apply',APPROVED_PROFILE:'true',GITHUB_REF:'refs/heads/main',
   GITHUB_RUN_ATTEMPT:'1',GITHUB_TOKEN:'stub',GITHUB_REPOSITORY:'killjoy00/mtg-ev-analyzer',
   GITHUB_SHA:'b'.repeat(40),PACKONE_BLUESKY_HANDLE:'example.test',PACKONE_BLUESKY_APP_PASSWORD:'stub'};

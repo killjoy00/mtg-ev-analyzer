@@ -4,13 +4,13 @@ on:
     paths:
       - '.github/workflows/community-profile.yml'
       - 'scripts/community-profile.mjs'
-      - 'assets/community/**'
+      - 'scripts/community/**'
       - 'tests/community-profile.test.mjs'
   push:
     branches: [main]
     paths:
-      - 'assets/community/profile.json'
-      - 'assets/community/banner.png'
+      - 'scripts/community/profile.json'
+      - 'scripts/community/banner.png'
 permissions:
   contents: read
 jobs:
