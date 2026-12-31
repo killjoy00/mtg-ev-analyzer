@@ -1,0 +1,52 @@
+name: Community profile
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/community-profile.yml'
+      - 'scripts/community-profile.mjs'
+      - 'assets/community/**'
+      - 'tests/community-profile.test.mjs'
+  push:
+    branches: [main]
+    paths:
+      - 'assets/community/profile.json'
+      - 'assets/community/banner.png'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: node --test tests/community-profile.test.mjs
+  apply:
+    needs: verify
+    if: >-
+      github.repository == 'killjoy00/mtg-ev-analyzer' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && contains(github.event.head_commit.message, '[apply community profile]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency:
+      group: packone-community-profile
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify destination and apply the reviewed profile
+        run: node scripts/community-profile.mjs
+        env:
+          APPROVED_PROFILE: 'true'
+          GITHUB_TOKEN: ${{ github.token }}
+          PACKONE_BLUESKY_HANDLE: ${{ secrets.PACKONE_BLUESKY_HANDLE }}
+          PACKONE_BLUESKY_APP_PASSWORD: ${{ secrets.PACKONE_BLUESKY_APP_PASSWORD }}
