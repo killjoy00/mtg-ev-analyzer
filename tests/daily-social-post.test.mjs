@@ -388,3 +388,28 @@ test('winter schedule has a retry trigger after the 07:10 PST run',()=>{
   const yml=readFileSync('.github/workflows/daily-social-post.yml','utf8');
   for(const cron of ['10 14 * * *','10 15 * * *','10 16 * * *'])assert.ok(yml.includes(`cron: '${cron}'`),cron);
 });
+
+test('discussion stays on the home server and reuses one Daily delivery',async()=>{
+  const {discussionPrompt}=await import('../scripts/post-daily-social.mjs');
+  const family='https://discord.com/api/webhooks/123456783/owner';
+  const guest='https://discord.com/api/webhooks/123456782/other';
+  const sent=[], ledger=memoryLedger();
+  const fetchImpl=async(url,opt)=>{
+    if(opt.method==='GET')return Response.json({type:1,id:url.split('/').at(-2),guild_id:url===guest?'234':'123'});
+    sent.push([url,JSON.parse(opt.body)]);return Response.json({id:'1'});
+  };
+  const opts={env:{...liveEnv,HOME_SERVER_WEBHOOK:family,DISCORD_WEBHOOK_URLS:guest+','+webhook},now:summer,fetchImpl,ledger};
+  await postDaily(opts);
+  await postDaily(opts);
+  assert.equal(sent.length,2);
+  const find=hook=>sent.find(([url])=>url.startsWith(hook))[1];
+  assert.deepEqual(find(webhook).allowed_mentions,{parse:[]});
+  assert.ok(find(webhook).content.includes(discussionPrompt('2026-07-10')));
+  assert.equal(find(guest).content,dailyCopy('2026-07-10','discord').text);
+  assert.notEqual(discussionPrompt('2026-07-10'),discussionPrompt('2026-07-11'));
+});
+test('metadata failures never redirect or silence the ordinary Daily',async()=>{
+  const {dailyDiscordText}=await import('../scripts/post-daily-social.mjs');
+  assert.equal(await dailyDiscordText('base','2026-07-10',webhook,Promise.resolve('123'),async()=>{throw Error()}),'base');
+  assert.equal(await dailyDiscordText('base','2026-07-10',webhook,null,assert.fail),'base');
+});

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createGithubReceiptLedger, discordReceiptKey } from '../daily-social-ledger.mjs';
 import { pacificDay } from '../featured-pick.mjs';
 import { readSocialSponsor, socialCreditFor } from '../social-sponsor-delivery.mjs';
-import { anchorDay, checkLive, FAN_CONTENT_NOTICE, readFrozen } from '../social-motion-publisher.mjs';
+import { anchorDay, checkLive, readFrozen } from '../social-motion-publisher.mjs';
 
 export const TIKTOK_START = '2026-12-24'; // First eligible edition; earlier Shorts are never backfilled.
 export const TIKTOK_PROFILE = 'pack.one46';
@@ -38,7 +38,6 @@ export function tiktokCaption(data, sponsor = null) {
     ...cards.map((card, i) => (card.letter ?? 'ABC'[i]) + '. ' + card.name),
     'Play eight picks free at PackOne.pro.',
     'Card images via Scryfall.' + (data.short ? ' Narration is AI-generated.' : ''),
-    FAN_CONTENT_NOTICE,
     '#MTG #MagicTheGathering #MTGDraft',
   ].join('\n');
 }

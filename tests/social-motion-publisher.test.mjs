@@ -127,3 +127,12 @@ test('sponsored question, retry and delayed answer preserve the exact frozen dec
  const oldComment={user:{login:'github-actions[bot]'},body:'packone-motion-plan-v1:'+Object.values(legacy).join(':')};
  assert.deepEqual(parseMotionReceipt(oldComment),legacy);
 });
+
+test('retired description survives only for a matching historical answer',()=>{
+ const old=structuredClone(data);
+ assert.doesNotMatch(old.plan.youtube.description,/Fan Content/i);
+ old.plan.youtube.description=old.plan.youtube.description.replace('Card images: Scryfall.','Unofficial Magic fan content. Card images: Scryfall.');
+ assert.throws(()=>verifyFrozen(old,day));
+ assert.throws(()=>verifyFrozen(old,day,{revealReservation:receiptRecord(data)}));
+ assert.equal(verifyFrozen(old,day,{revealReservation:receiptRecord(old)}),old);
+});
