@@ -305,3 +305,29 @@ test('private preflight records only known connection diagnostics and never subm
   assert.equal(checks.youtube.reason,'connection');
   assert.doesNotMatch(JSON.stringify(checks),/private provider message|untrusted/);
 });
+
+test('Bluesky video and link reply have stable, distinct feed TIDs in publication order',async()=>{
+  const {shortPostTid,bluesky}=await import('../scripts/short-campaign/providers.mjs');
+  const video={delivery:'test-clip',due:new Date('2025-01-02T02:00:00Z'),caption:'Pick one'};
+  const reply={delivery:'test-reply',due:video.due.toISOString(),parent:video.delivery,caption:'Try it https://example.org',tracking:'https://example.org'};
+  assert.equal(shortPostTid(video),shortPostTid({...video,due:reply.due}));
+  assert.ok(shortPostTid(video)<shortPostTid(reply));
+  assert.throws(()=>shortPostTid({...video,due:'invalid'}));
+  const posts=[];
+  const fetcher=async(url,init)=>{
+    if(url.endsWith('createSession'))return Response.json({did:'did:plc:example',handle:'example.test',accessJwt:'fixture'});
+    if(url.endsWith('uploadBlob'))return Response.json({blob:{mimeType:'video/mp4'}});
+    if(url.includes('getRecord?'))return Response.json({uri:reply.parent_id,cid:'parent'});
+    assert.ok(url.endsWith('createRecord'));
+    const {repo,collection,rkey,record}=JSON.parse(init.body);
+    assert.match(rkey,/^[234567abcdefghij][234567a-z]{12}$/);
+    posts.push(record);return Response.json({uri:'at://'+repo+'/'+collection+'/'+rkey});
+  };
+  const provider=bluesky({PACKONE_BLUESKY_HANDLE:'example.test',PACKONE_BLUESKY_APP_PASSWORD:'fixture'},fetcher);
+  await provider.check();
+  reply.parent_id=(await provider.send(video,Buffer.from('video'))).id;
+  await provider.send(reply);
+  assert.equal(posts.length,2);
+  assert.equal(posts[1].reply.root.uri,reply.parent_id);
+  assert.equal(posts[1].facets[0].features[0].uri,reply.tracking);
+});

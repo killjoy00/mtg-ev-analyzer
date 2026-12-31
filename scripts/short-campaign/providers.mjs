@@ -251,6 +251,21 @@ export function tiktok(env,fetcher=fetch){
   }
 }
 
+// Feed records use a 13-character AT Protocol TID. Keep retries stable and
+// put the reply after the video even when the two share the same due time.
+export function shortPostTid(p){
+  const ms=new Date(p.due).getTime();
+  must(Number.isSafeInteger(ms)&&ms>0&&typeof p.delivery==='string'&&p.delivery.length>0);
+  const key=parseInt(digest(p.delivery).slice(0,8),16);
+  const micros=BigInt(ms)*1000n+BigInt((p.parent?500:0)+Math.floor(key/1024)%500);
+  let value=(micros<<10n)|BigInt(key%1024);
+  must(value<(1n<<63n));
+  const alphabet='234567abcdefghijklmnopqrstuvwxyz';
+  let tid='';
+  for(let i=0;i<13;i++){tid=alphabet[Number(value&31n)]+tid;value>>=5n;}
+  return tid;
+}
+
 export function bluesky(env,fetcher=fetch){
   const collection='app.bsky.feed.post';
   let session;
@@ -264,7 +279,7 @@ export function bluesky(env,fetcher=fetch){
       must(session.accessJwt&&session.handle===handle.replace(/^@/,''));
     },
     async send(p,bytes){
-      const rkey='short-'+digest(p.delivery).slice(0,24);
+      const rkey=shortPostTid(p);
       const record={$type:collection,text:p.caption,createdAt:new Date().toISOString()};
       if(p.parent){
         const prior=await checkRecord(p.parent_id.split('/').at(-1));
